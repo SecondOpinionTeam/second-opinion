@@ -1,0 +1,43 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Only allow reading the code. This workflow uses no secrets and deploys nothing.
+permissions:
+  contents: read
+
+# A new push to a pull request replaces the run that is still going.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  # Keep this name. It is the one result a pull request will need, even if the work is split later.
+  pilot-quality:
+    name: pilot-quality
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      # The commit hooks are only for people's own computers.
+      HUSKY: "0"
+    steps:
+      # Actions are fixed to exact commits so they cannot change unnoticed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Uses the version in "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Install packages and reject an outdated lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Run every check
+        run: pnpm verify
