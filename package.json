@@ -7,7 +7,7 @@
     "node": "26.15.1"
   },
   "scripts": {
-    "prepare": "husky",
+    "prepare": "sh .husky/install",
     "dev": "pnpm --parallel --filter './apps/*' run dev",
     "format": "biome format --write .",
     "lint": "biome lint .",

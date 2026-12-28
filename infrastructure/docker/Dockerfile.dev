@@ -2,6 +2,13 @@ FROM node:26.15.1-bookworm
 
 RUN npm install --global pnpm@12.31.0
 
+# The project folder is shared from the host and may have a different owner there.
+# Without this, Git refuses to work in it.
+RUN git config --system --add safe.directory /workspace
+
 WORKDIR /workspace
+
+# Run as a normal user so files created here stay editable on the host.
+USER node
 
 CMD ["sleep", "infinity"]

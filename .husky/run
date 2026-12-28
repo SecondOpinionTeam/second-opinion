@@ -6,4 +6,24 @@ if [ -f /.dockerenv ]; then
   exec pnpm "$@"
 fi
 
+if ! command -v docker >/dev/null 2>&1; then
+  echo "error: the project checks need Docker, but it was not found." >&2
+  echo "Install Docker, then run: docker compose up -d" >&2
+  exit 1
+fi
+
+if ! docker compose exec -T workspace true </dev/null >/dev/null 2>&1; then
+  echo "error: the project checks could not run because the workspace container is not running." >&2
+  echo "Start it with: docker compose up -d" >&2
+  echo "If that fails, check that Docker itself is running." >&2
+  exit 1
+fi
+
+# "git commit -a" stages files in a temporary index. Pass it on, or the checks
+# would look at the wrong files. Host paths do not exist in the container.
+if [ -n "${GIT_INDEX_FILE-}" ]; then
+  index=${GIT_INDEX_FILE#"$(git rev-parse --show-toplevel)/"}
+  exec docker compose exec -T -e GIT_INDEX_FILE="$index" workspace pnpm "$@"
+fi
+
 exec docker compose exec -T workspace pnpm "$@"

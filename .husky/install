@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+if [ "${HUSKY-}" = "0" ]; then
+  exit 0
+fi
+
+husky
+
+# Husky exits successfully even when Git refuses the change, so check the result.
+if [ "$(git config --get core.hooksPath || true)" != ".husky/_" ]; then
+  echo "error: the commit and push checks could not be switched on." >&2
+  echo "Git must work in this folder. Run 'git status' here to see the problem." >&2
+  exit 1
+fi
