@@ -13,5 +13,30 @@ services:
     ports:
       - "3000:3000"
       - "4000:4000"
+    # Lets the apps reach the local Supabase services at host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     stdin_open: true
     tty: true
+
+  # Starts and stops the local Supabase services. It only runs when called:
+  #   docker compose run --rm supabase start
+  supabase:
+    profiles: [tools]
+    build:
+      context: ./infrastructure/docker
+      dockerfile: Dockerfile.supabase
+    init: true
+    environment:
+      # Where this container finds the services it has started.
+      SUPABASE_SERVICES_HOSTNAME: host.docker.internal
+      # Do not send usage data to Supabase.
+      SUPABASE_TELEMETRY_DISABLED: "1"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Gives control of Docker, which is close to full control of the computer.
+      # Only this container may have it. Never add it to "workspace".
+      - /var/run/docker.sock:/var/run/docker.sock
+      # The only project file this container needs, and it cannot change it.
+      - ./supabase/config.toml:/project/supabase/config.toml:ro
