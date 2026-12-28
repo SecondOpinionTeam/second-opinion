@@ -24,20 +24,22 @@ jobs:
       # The commit hooks are only for people's own computers.
       HUSKY: "0"
     steps:
-      # Actions are fixed to exact commits so they cannot change unnoticed.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The long codes fix the version of each tool, not of our code, so a tool cannot change unnoticed.
+      - name: Copy our project from GitHub
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # Uses the version in "packageManager" in package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install pnpm (version from package.json)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Install Node (version from package.json)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
 
-      - name: Install packages and reject an outdated lockfile
+      - name: Install our packages (fails if the lockfile is outdated)
         run: pnpm install --frozen-lockfile
 
-      - name: Run every check
+      - name: Run style, type, test and build checks
         run: pnpm verify
