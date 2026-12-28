@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+# Git may run on the host or inside the Dev Container.
+if [ -f /.dockerenv ]; then
+  exec pnpm "$@"
+fi
+
+exec docker compose exec -T workspace pnpm "$@"

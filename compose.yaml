@@ -1,0 +1,15 @@
+name: second-opinion
+
+services:
+  workspace:
+    build:
+      context: ./infrastructure/docker
+      dockerfile: Dockerfile.dev
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    ports:
+      - "3000:3000"
+      - "4000:4000"
+    stdin_open: true
+    tty: true

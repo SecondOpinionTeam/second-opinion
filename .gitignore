@@ -1,0 +1,24 @@
+node_modules/
+.pnpm-store/
+dist/
+.next/
+out/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
+.idea/
+/.local-backup/
+
+# Local framework templates and generated files
+/apps/*/AGENTS.md
+/apps/*/README.md
+/apps/web/cache/
+*.pem
+*.key
