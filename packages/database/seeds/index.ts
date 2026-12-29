@@ -1,27 +1,5 @@
 import { DataSource, Table } from 'typeorm';
-
-// Test data is allowed only in the disposable container or its loopback CI service.
-// Never inherit the application or migration credentials.
-export function validateSeedTarget(value: string | undefined, mode: string | undefined) {
-  if (!value || (mode !== 'test' && mode !== 'development')) {
-    throw new Error(
-      'Seeding requires a disposable SEED_DATABASE_URL and NODE_ENV=test or development',
-    );
-  }
-  const url = new URL(value);
-  const local = url.hostname === 'migration-test' && url.port === '5432';
-  const ci = url.hostname === '127.0.0.1' && url.port === '55432';
-  if (
-    url.protocol !== 'postgresql:' ||
-    (!local && !ci) ||
-    url.search ||
-    url.hash ||
-    url.username !== 'migration_test' ||
-    url.pathname !== '/migration_test'
-  ) {
-    throw new Error('Seeding is restricted to the isolated migration_test service');
-  }
-}
+import { validateSeedTarget } from '../src/targets.ts';
 
 // Keep synthetic records in a separate schema until application entities exist.
 export async function seed(url: string, mode: string | undefined) {

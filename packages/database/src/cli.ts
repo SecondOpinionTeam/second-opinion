@@ -1,6 +1,7 @@
 import { seed } from '../seeds/index.ts';
 import { migrationSource } from './data-source.ts';
 import { createMigration, loadMigrations, migrate, migrationStatus } from './migrations.ts';
+import { validateRollbackTarget } from './targets.ts';
 
 async function run([command, ...args]: string[]) {
   if (command === 'create' && args.length === 1) {
@@ -16,7 +17,10 @@ async function run([command, ...args]: string[]) {
     throw new Error('Expected create <PascalCaseName>, status, up, down or seed');
   }
 
-  const source = migrationSource(process.env.MIGRATION_DATABASE_URL, await loadMigrations());
+  const url = process.env.MIGRATION_DATABASE_URL;
+  // Reject an unsafe rollback before importing migrations or opening a connection.
+  if (command === 'down') validateRollbackTarget(url, process.env.NODE_ENV);
+  const source = migrationSource(url, await loadMigrations());
   await source.initialize();
   try {
     if (command !== 'status') await migrate(source, command);

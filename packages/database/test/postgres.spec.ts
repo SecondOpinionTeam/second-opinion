@@ -6,7 +6,7 @@ import {
   type QueryRunner,
   Table,
 } from 'typeorm';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { type MigrationClass, migrationSource } from '../src/data-source.ts';
 import { loadMigrations, migrate, migrationStatus } from '../src/migrations.ts';
 
@@ -180,5 +180,68 @@ it('refuses rollback with missing history or unmanaged app objects', async () =>
     await expect(migrate(db, 'down')).rejects.toMatchObject({ code: '2BP01' });
     expect(await runner.hasTable('app.unmanaged')).toBe(true);
     expect((await migrationStatus(db))[0].applied).toBe(true);
+  });
+});
+
+it('leaves the populated table and history intact when production rollback is refused', async () => {
+  const files = [...(await loadMigrations()), CreateUniqueShopper9000000000001];
+  await withDatabase(files, async (db, runner) => {
+    await migrate(db, 'up');
+    const before = await migrationStatus(db);
+    const marker = { id: 1, email: 'keep@example.test' };
+    await runner.manager
+      .createQueryBuilder()
+      .insert()
+      .into('app.test_shoppers')
+      .values(marker)
+      .execute();
+
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      await expect(migrate(db, 'down')).rejects.toThrow(/NODE_ENV/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const rows = await runner.manager
+      .createQueryBuilder()
+      .select('*')
+      .from('app.test_shoppers', 's')
+      .getRawMany();
+    expect(rows).toEqual([marker]);
+    expect(await migrationStatus(db)).toEqual(before);
+  });
+});
+
+it('stops on a late migration and accepts it after the unpublished change is retimestamped', async () => {
+  class AddExample9000000000000 implements MigrationInterface {
+    async up(runner: QueryRunner) {
+      await runner.createTable(exampleTable('app', 'late_example'));
+    }
+    async down(runner: QueryRunner) {
+      await runner.dropTable('app.late_example');
+    }
+  }
+  class AddExample9000000000002 extends AddExample9000000000000 {}
+
+  const files = await loadMigrations();
+  const accepted = [...files, CreateUniqueShopper9000000000001];
+  await withDatabase(accepted, async (db) => {
+    await migrate(db, 'up');
+  });
+  const outOfOrder = [...files, AddExample9000000000000, CreateUniqueShopper9000000000001];
+  await withDatabase(outOfOrder, async (db, runner) => {
+    await expect(migrationStatus(db)).rejects.toThrow(/history diverged/i);
+    await expect(migrate(db, 'up')).rejects.toThrow(/history diverged/i);
+    await expect(migrate(db, 'down')).rejects.toThrow(/history diverged/i);
+    expect(await runner.hasTable('app.test_shoppers')).toBe(true);
+    expect(await runner.hasTable('app.late_example')).toBe(false);
+  });
+  await withDatabase([...accepted, AddExample9000000000002], async (db, runner) => {
+    await migrate(db, 'up');
+    expect(await runner.hasTable('app.late_example')).toBe(true);
+    expect((await migrationStatus(db)).at(-1)).toEqual({
+      name: AddExample9000000000002.name,
+      applied: true,
+    });
   });
 });

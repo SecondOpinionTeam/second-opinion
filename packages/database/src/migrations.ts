@@ -3,6 +3,7 @@ import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { type DataSource, MigrationExecutor } from 'typeorm';
 import { historySchema, type MigrationClass } from './data-source.ts';
+import { validateRollbackTarget } from './targets.ts';
 
 const directory = join(import.meta.dirname, '../migrations');
 const extension = extname(import.meta.filename);
@@ -84,7 +85,7 @@ export async function migrationStatus(source: DataSource) {
   for (const [i, row] of history.reverse().entries()) {
     if (row.name !== names[i] || row.name.slice(-13) !== String(row.timestamp)) {
       throw new Error(
-        `Migration history diverged at ${row.name}. Check for missing or reordered migrations.`,
+        `Migration history diverged at ${row.name}. See "Concurrent migrations" in the README.`,
       );
     }
   }
@@ -92,6 +93,11 @@ export async function migrationStatus(source: DataSource) {
 }
 
 export async function migrate(source: DataSource, direction: 'up' | 'down') {
+  // Also protect callers that use an existing connection instead of the CLI.
+  if (direction === 'down') {
+    const url = source.options.type === 'postgres' ? source.options.url : undefined;
+    validateRollbackTarget(url, process.env.NODE_ENV);
+  }
   const status = await migrationStatus(source);
   if (direction === 'down') {
     if (status.some((row) => row.applied)) await source.undoLastMigration();

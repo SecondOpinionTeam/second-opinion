@@ -33,6 +33,18 @@ Run these from the project folder.
 
 If you use VS Code, "Reopen in Container" does steps 1 and 2 for you.
 
+### If you already have a copy
+
+After pulling the migration changes, run these once from the project folder.
+
+```bash
+docker compose up -d --build --wait
+docker compose exec workspace pnpm install --frozen-lockfile
+docker compose exec workspace pnpm test:db
+```
+
+This starts `migration-test` and connects `workspace` to it. Without this PostgreSQL service, `pnpm verify` fails and the pre-push hook blocks pushes. If it stops, run `docker compose up -d --wait` and check `docker compose ps`. These checks run independently of Supabase.
+
 ## Daily use
 
 Start the container, then the website and backend:
@@ -94,6 +106,67 @@ The settings are in [supabase/config.toml](supabase/config.toml). After changing
 While Supabase is running, other devices on the same network can reach it, and its passwords are publicly known. Never put real data in it, and stop it when you are on public Wi-Fi.
 
 The `supabase` container controls Docker, which is close to full control of your computer. Never give that access to the `workspace` container, where our apps run.
+
+## Database migrations
+
+Open a shell with `docker compose exec workspace sh` from the project folder. Run the following commands inside that shell. Export the CLI settings explicitly. Copying [.env.example](.env.example) to `.env` alone does not set them inside `workspace`.
+
+| Command                                   | Purpose                                                                                                                  |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm db:create CreateExpertApplications` | Generate a timestamped file in `packages/database/migrations/`. Implement both `up` and `down` before applying it.       |
+| `pnpm db:status`                          | Check the recorded history and list applied and pending migrations.                                                      |
+| `pnpm db:up`                              | Apply pending changes in timestamp order, one transaction per migration.                                                 |
+| `pnpm db:down`                            | Reverse only the latest applied migration. Dropping a table deletes its rows.                                            |
+| `pnpm db:seed`                            | Add one synthetic shopper to `fixtures.shoppers` on the disposable service. Repeating it does not duplicate the shopper. |
+| `pnpm test:db`                            | Run the PostgreSQL tests in fresh, automatically removed databases. No application credentials are needed.               |
+
+### Rehearse on disposable PostgreSQL
+
+Use a fresh `migration-test` service for this example. Stopping it discards all of its data. The automated tests use separate databases on that service.
+
+```sh
+export NODE_ENV=test
+export MIGRATION_DATABASE_URL=postgresql://migration_test:disposable-test-only@migration-test:5432/migration_test
+export SEED_DATABASE_URL="$MIGRATION_DATABASE_URL"
+pnpm db:status
+pnpm db:up
+pnpm db:down
+pnpm db:up
+pnpm db:seed
+pnpm test:db
+```
+
+One test deliberately fails halfway through a migration. The log includes `intentional migration failure` and the test passes only if PostgreSQL undoes the change.
+
+### Apply changes to local Supabase
+
+Start Supabase as described above. In a fresh workspace shell, use its internal address.
+
+```sh
+export NODE_ENV=development
+export MIGRATION_DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:54322/postgres
+pnpm db:status
+pnpm db:up
+```
+
+`DATABASE_URL` is for the application. The CLI reads `MIGRATION_DATABASE_URL` for status, up and down. Keep application tables in `app` and leave `app_migrations` to TypeORM.
+
+**Before rolling back**, check the target and read the migration's `down` method. Reversing a schema change cannot recover deleted data.
+
+- `db:down` accepts the local Supabase target above only with `NODE_ENV=development`. It also accepts the disposable service in test or development. CI reaches that service at `127.0.0.1:55432`.
+- The CLI refuses rollback if the mode is missing, is production or staging, or the target falls outside that list.
+- `db:seed` requires its own `SEED_DATABASE_URL` on the disposable service and never seeds Supabase.
+
+### Concurrent migrations
+
+If a newer change has already run and an older file arrives later, `db:status`, `db:up` and `db:down` stop with **Migration history diverged**. The database has a different order from the files.
+
+1. Sync your branch with `main` before merging. Restore missing committed files. Never renumber a merged migration or edit the history table by hand. If a shared database has applied your change, stop and agree on a forward fix or recovery plan together.
+2. If you already applied your unpublished change locally, use the original matching checkout to reverse it only if safe. Otherwise rehearse on an empty disposable database and preserve any data you need.
+3. Move only the out-of-order, unpublished file aside. Run `pnpm db:create CreateExpertApplications` using your migration's name. Transfer both methods into the new file. Keep the new, later timestamp in the filename and exported class. Remove the old copy from the migrations directory.
+4. Run `pnpm db:status`, `pnpm db:up` and `pnpm test:db` again. Check that your change works after the migrations already on `main`.
+
+To reset only the throwaway service, run `docker compose stop migration-test` then `docker compose up -d --wait migration-test` from the host. This deletes its test data.
 
 ## Commands
 
