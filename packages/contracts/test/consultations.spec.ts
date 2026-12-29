@@ -3,6 +3,7 @@ import {
   canAccessSession,
   consultationSchema,
   invitationSchema,
+  isInvitationOpen,
   nextSnapshotSchema,
   pilotOffer,
   pilotPricingSchema,
@@ -18,6 +19,7 @@ import {
   interrupted,
   invitation,
   live,
+  roomReady,
   searching,
 } from './fixtures.ts';
 
@@ -85,11 +87,103 @@ describe('visibility', () => {
   });
 });
 
+describe('invitation window', () => {
+  it('checks the server clock at both boundaries and closes when matching stops', () => {
+    const issued = Date.parse(invitation.issuedAt);
+    const expires = Date.parse(invitation.expiresAt);
+    expect(isInvitationOpen(searching, invitation, issued - 1)).toBe(false);
+    expect(isInvitationOpen(searching, invitation, issued)).toBe(true);
+    expect(isInvitationOpen(searching, invitation, expires - 1)).toBe(true);
+    expect(isInvitationOpen(searching, invitation, expires)).toBe(false);
+    expect(isInvitationOpen(connecting, invitation, issued)).toBe(false);
+    expect(
+      isInvitationOpen(searching, { ...invitation, expiresAt: searching.connectBy }, issued),
+    ).toBe(false);
+  });
+
+  it('bounds the last invitation by the original request deadline', () => {
+    const finalBatch = {
+      ...invitation,
+      issuedAt: '2027-01-04T09:01:55Z',
+      expiresAt: searching.connectBy,
+    };
+    const lastMs = Date.parse(searching.connectBy) - 1;
+    expect(isInvitationOpen(searching, finalBatch, lastMs)).toBe(true);
+    expect(isInvitationOpen(searching, finalBatch, lastMs + 1)).toBe(false);
+    expect(
+      isInvitationOpen(searching, { ...finalBatch, expiresAt: '2027-01-04T09:02:01Z' }, lastMs),
+    ).toBe(false);
+  });
+
+  it('allows up to 20 seconds, including a shorter final batch', () => {
+    invitationSchema.parse(invitation);
+    invitationSchema.parse({ ...invitation, issuedAt: '2027-01-04T09:00:19.999Z' });
+  });
+
+  it.each([
+    { issuedAt: undefined },
+    { issuedAt: 'not-a-date' },
+    { expiresAt: invitation.issuedAt },
+    { expiresAt: '2027-01-04T08:59:59Z' },
+    { expiresAt: '2027-01-04T09:00:20.001Z' },
+    { expiresAt: '2027-01-05T09:00:00Z' },
+  ])('rejects missing, reversed or oversized times %o', (change) => {
+    expect(invitationSchema.safeParse({ ...invitation, ...change }).success).toBe(false);
+  });
+});
+
+describe('connecting updates and close reasons', () => {
+  it('allows room readiness to advance without starting the call', () => {
+    const { next } = nextSnapshotSchema.parse({ previous: connecting, next: roomReady });
+    expect(next.startedAt).toBeNull();
+    expect(next.endsAt).toBeNull();
+    nextSnapshotSchema.parse({ previous: roomReady, next: live });
+  });
+
+  it('keeps the original deadline and rejects stale, regressing or private updates', () => {
+    for (const next of [
+      { ...roomReady, revision: connecting.revision },
+      { ...roomReady, createdAt: '2027-01-04T09:00:01Z', connectBy: '2027-01-04T09:02:01Z' },
+      { ...roomReady, roomToken: 'private' },
+    ]) {
+      expect(nextSnapshotSchema.safeParse({ previous: connecting, next }).success).toBe(false);
+    }
+    expect(
+      nextSnapshotSchema.safeParse({ previous: roomReady, next: { ...connecting, revision: 4 } })
+        .success,
+    ).toBe(false);
+    expect(consultationSchema.safeParse({ ...searching, roomReady: true }).success).toBe(false);
+  });
+
+  it('requires a public reason specific to each terminal state', () => {
+    for (const reason of ['SHOPPER_CANCELLED', 'NO_LONGER_NEEDED', 'WAIT_TOO_LONG']) {
+      consultationSchema.parse({ ...cancelled, reason });
+    }
+    for (const reason of ['ROOM_SETUP_FAILED', 'EXPERT_WITHDREW', 'SAFETY_BLOCK']) {
+      consultationSchema.parse({ ...failed, reason });
+    }
+    for (const state of [cancelled, failed, expired]) {
+      expect(consultationSchema.safeParse({ ...state, reason: undefined }).success).toBe(false);
+      expect(
+        consultationSchema.safeParse({ ...state, reason: 'arbitrary private note' }).success,
+      ).toBe(false);
+    }
+    expect(consultationSchema.safeParse({ ...cancelled, reason: failed.reason }).success).toBe(
+      false,
+    );
+    expect(consultationSchema.safeParse({ ...failed, reason: cancelled.reason }).success).toBe(
+      false,
+    );
+    expect(consultationSchema.safeParse({ ...live, reason: failed.reason }).success).toBe(false);
+  });
+});
+
 describe('one consultation clock', () => {
   it('accepts the complete set of snapshots, including the issue example', () => {
     for (const state of [
       searching,
       connecting,
+      roomReady,
       live,
       completed,
       interrupted,
@@ -116,9 +210,32 @@ describe('one consultation clock', () => {
 
   it('permits retries and rejoining without moving the clocks', () => {
     nextSnapshotSchema.parse({ previous: searching, next: { ...searching, revision: 2 } });
-    nextSnapshotSchema.parse({ previous: connecting, next: live });
-    nextSnapshotSchema.parse({ previous: live, next: { ...live, revision: 4 } });
+    nextSnapshotSchema.parse({ previous: connecting, next: { ...live, revision: 3 } });
+    nextSnapshotSchema.parse({ previous: live, next: { ...live, revision: 5 } });
     nextSnapshotSchema.parse({ previous: live, next: completed });
+  });
+
+  it('treats equivalent UTC timestamps as the same moment', () => {
+    nextSnapshotSchema.parse({
+      previous: live,
+      next: {
+        ...completed,
+        createdAt: '2027-01-04T09:00:00.000Z',
+        connectBy: '2027-01-04T09:02:00.000Z',
+        startedAt: '2027-01-04T09:00:45.000Z',
+        endsAt: '2027-01-04T09:05:45.000Z',
+      },
+    });
+  });
+
+  it('rejects a one-millisecond shift even when both clock durations stay valid', () => {
+    for (const times of [
+      { createdAt: '2027-01-04T09:00:00.001Z', connectBy: '2027-01-04T09:02:00.001Z' },
+      { startedAt: '2027-01-04T09:00:45.001Z', endsAt: '2027-01-04T09:05:45.001Z' },
+    ]) {
+      const next = consultationSchema.parse({ ...completed, ...times });
+      expect(nextSnapshotSchema.safeParse({ previous: live, next }).success).toBe(false);
+    }
   });
 
   it('distinguishes empty supply, a late join, cancellations and lost connections', () => {
@@ -161,7 +278,10 @@ describe('one consultation clock', () => {
   it('never reopens a terminal state', () => {
     for (const previous of [completed, interrupted, expired, cancelled, failed]) {
       expect(
-        nextSnapshotSchema.safeParse({ previous, next: { ...searching, revision: 5 } }).success,
+        nextSnapshotSchema.safeParse({
+          previous,
+          next: { ...searching, revision: previous.revision + 1 },
+        }).success,
       ).toBe(false);
     }
   });
