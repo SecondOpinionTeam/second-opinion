@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <title>Second Opinion</title>
-  <rect width="64" height="64" rx="18" fill="#4f46d6"/>
-  <path d="M30 26h14a9 9 0 0 1 9 9v16l-7-4H30a9 9 0 0 1-9-9v-3a9 9 0 0 1 9-9Z" fill="#ffce62"/>
-  <path d="M21 13h13a11 11 0 0 1 11 11v6a11 11 0 0 1-11 11H20l-10 6V24a11 11 0 0 1 11-11Z" fill="#fff" stroke="#4f46d6" stroke-width="3" stroke-linejoin="round"/>
-  <path d="m21 27 4.3 4.3 9-9" stroke="#4f46d6" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>

@@ -35,6 +35,10 @@ test('serves the public pilot offer and a standalone manifest with usable icons'
     start_url: '/',
     scope: '/',
   });
+  const touchIcon = page.locator('link[rel="apple-touch-icon"]');
+  await expect(touchIcon).toHaveAttribute('href', '/icons/apple-touch-icon.png');
+  const touchPng = await (await page.request.get('/icons/apple-touch-icon.png')).body();
+  expect([touchPng.readUInt32BE(16), touchPng.readUInt32BE(20)]).toEqual([180, 180]);
   for (const size of [192, 512]) {
     const icon = manifest.icons.find((item: { sizes: string }) => item.sizes === `${size}x${size}`);
     const image = await page.request.get(icon.src);
@@ -58,61 +62,35 @@ for (const width of [320, 390, 768, 1360]) {
       });
     });
     await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Second Opinion' })).toBeVisible();
     await expect(page.getByText('Free during pilot')).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('Rs. 0 due');
     await expect(page.locator('s')).toHaveText('Rs. 499');
     await expect(page.locator('s')).toHaveCSS('text-decoration-line', 'line-through');
     await expect(page.getByText('Planned price', { exact: false })).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      width,
-    );
-
-    const prepare = page.getByRole('button', { name: 'Prepare my question' });
-    for (
-      let i = 0;
-      i < 8 && !(await prepare.evaluate((node) => document.activeElement === node));
-      i++
-    ) {
+    for (const [label, message] of [
+      ['Sign in', 'Sign-in and live calls aren’t available yet.'],
+      ['For experts', 'Expert applications aren’t open yet.'],
+    ]) {
+      const control = page.getByText(label, { exact: true });
+      const info = page.getByText(message);
       await page.keyboard.press('Tab');
+      await expect(control).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(info).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await page.keyboard.press('Space');
+      await expect(info).toBeHidden();
     }
-    await expect(prepare).toBeFocused();
-    await page.keyboard.press('Enter');
-    const dialog = page.getByRole('dialog', { name: 'Prepare your question' });
-    await expect(dialog).toBeVisible();
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('ArrowRight');
-    await expect(dialog.getByRole('radio', { name: 'Specs' })).toBeChecked();
-    await expect(dialog.locator('blockquote')).toContainText('processor');
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
-    await expect(prepare).toBeFocused();
+    await expect(page.locator('input, textarea, dialog, [popover]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /question/i })).toHaveCount(0);
     await expect(page.locator('body')).not.toHaveAttribute('data-permission-requested', 'yes');
-    await expect(page.locator('input[autocomplete^="cc-"]')).toHaveCount(0);
     expect(requests.filter((url) => /checkout|payment|stripe|notification/i.test(url))).toEqual([]);
   });
 }
-
-test('offers expert and sign-in information without collecting credentials', async ({ page }) => {
-  await page.goto('/');
-  for (const name of ['For experts', 'Sign in']) {
-    const button = page.getByRole('button', { name });
-    await button.click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(page.getByRole('dialog').locator('input')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Close' }).click();
-    await expect(button).toBeFocused();
-  }
-});
-
-test('a shopper can copy their chosen question', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Prepare my question' }).click();
-  await page.getByText('Condition', { exact: true }).click();
-  await page.getByRole('button', { name: 'Copy question' }).click();
-  await expect(page.getByText('Copied to your clipboard.')).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('battery');
-});
 
 test('shows loading, rejects a nonzero charge and recovers on retry', async ({ page }) => {
   // The test-only adapter lives in the browser harness. No production mock switch.
@@ -133,12 +111,19 @@ test('shows loading, rejects a nonzero charge and recovers on retry', async ({ p
   await expect(page.getByRole('status')).toHaveText('Checking the pilot offer…');
   release();
   const retry = page.getByRole('button', { name: 'Try again' });
-  await expect(page.getByRole('alert')).toBeVisible();
+  const offerError = page.getByRole('main').getByRole('alert');
+  await expect(offerError).toHaveText('We couldn’t confirm the offer.');
   await expect(page.getByText('Free during pilot')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Prepare my question' })).toHaveCount(0);
-  await retry.click();
+  await expect(page.locator('s')).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await expect(retry).toBeFocused();
+  const unavailable = page.waitForResponse(offerPath);
+  await page.keyboard.press('Enter');
+  expect((await unavailable).status()).toBe(503);
+  await expect(offerError).toBeVisible();
   await expect(retry).toBeVisible();
   await retry.click();
   await expect(page.getByText('Free during pilot')).toBeVisible();
+  await expect(offerError).toHaveCount(0);
   expect(attempt).toBe(3);
 });

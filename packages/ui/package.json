@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./dialog": "./src/dialog.tsx"
+    "./disclosure": "./src/disclosure.tsx"
   },
   "peerDependencies": {
     "react": "^19.3.1"
