@@ -82,6 +82,8 @@ These run by themselves, whether you use Git on your computer or inside the cont
 | You commit | The message: one line, up to 72 characters, such as `feat(calls): allow audio fallback` |
 | You push   | Everything in `pnpm verify`                                                             |
 
+GitHub also runs `pnpm verify` on every pull request, and again after a merge into `main`. The result appears on the pull request as `pilot-quality`. If it fails, open **Details** to see why, then push a fix to the same branch.
+
 A message starts with one of: `feat`, `fix`, `chore`, `refactor`, `docs`, `test`, `style`, `perf`, `build`, `ci`, `revert`. Longer explanations go in the pull request.
 
 `pnpm check` covers every file type Biome supports, except installed packages, build output and the lockfile.
