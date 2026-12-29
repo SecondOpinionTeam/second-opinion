@@ -9,6 +9,8 @@
     "start": "next start"
   },
   "dependencies": {
+    "@second-opinion/contracts": "workspace:*",
+    "@second-opinion/ui": "workspace:*",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"

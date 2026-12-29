@@ -1,0 +1,16 @@
+import { defineConfig } from '@playwright/test';
+
+// Exercise the production bundle. Run pnpm build before pnpm test:shell.
+const baseURL = 'http://127.0.0.1:3721';
+
+export default defineConfig({
+  testDir: '.',
+  outputDir: '../../../test-results/shell',
+  use: { baseURL, browserName: 'chromium' },
+  webServer: {
+    command: 'pnpm --filter @second-opinion/web run start -H 127.0.0.1 -p 3721',
+    cwd: process.cwd(),
+    url: baseURL,
+    reuseExistingServer: false,
+  },
+});
