@@ -1,0 +1,52 @@
+# Settings for the local Supabase services. They are for development only, with fake data.
+# All options: https://supabase.com/docs/guides/local-development/cli/config
+
+project_id = "second-opinion"
+
+# The database.
+[db]
+port = 54322
+# Must match the version of the online Supabase project.
+major_version = 17
+
+# Tables are managed by TypeORM (see issue 3), not by Supabase.
+[db.migrations]
+enabled = false
+
+[db.seed]
+enabled = false
+
+# The accounts service: signing up and signing in.
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/**"]
+
+# The fake inbox. Emails are caught here and never really sent.
+[local_smtp]
+enabled = true
+port = 54324
+
+# The address the accounts service is reached on. The automatic data API is off,
+# because all data goes through our own backend.
+[api]
+enabled = false
+port = 54321
+# Used in the links of emails, which open in your browser.
+external_url = "http://localhost:54321"
+
+# Parts of Supabase this project does not use.
+[realtime]
+enabled = false
+
+[storage]
+enabled = false
+
+[studio]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false
