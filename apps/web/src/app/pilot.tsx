@@ -39,7 +39,11 @@ export function Offer() {
     return (
       <div>
         <p role="alert">We couldn’t confirm the offer.</p>
-        <button type="button" onClick={() => setPrice('loading')}>
+        <button
+          type="button"
+          className="cursor-pointer py-2 underline"
+          onClick={() => setPrice('loading')}
+        >
           Try again
         </button>
       </div>

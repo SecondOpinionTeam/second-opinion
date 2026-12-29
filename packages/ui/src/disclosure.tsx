@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 export function Disclosure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <details>
-      <summary>{label}</summary>
+      <summary className="cursor-pointer py-2">{label}</summary>
       <p>{children}</p>
     </details>
   );

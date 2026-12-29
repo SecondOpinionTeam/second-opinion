@@ -1,31 +1,9 @@
 @import "tailwindcss";
+@source "../../../../packages/ui/src";
 
-main {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 1.5rem 1rem;
-}
-
-main > * + * {
-  margin-top: 1rem;
-}
-
-h1 {
-  font-size: 1.5rem;
-  font-weight: bold;
-}
-
-button,
-summary {
-  cursor: pointer;
-  padding-block: 0.5rem;
-}
-
-button {
-  text-decoration: underline;
-}
-
-:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
+@layer base {
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
 }
