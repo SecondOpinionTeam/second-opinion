@@ -6,6 +6,8 @@ services:
       context: ./infrastructure/docker
       dockerfile: Dockerfile.dev
     working_dir: /workspace
+    # Cleans up finished background processes and stops the container quickly.
+    init: true
     volumes:
       - .:/workspace
     ports:

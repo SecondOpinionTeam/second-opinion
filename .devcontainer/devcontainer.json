@@ -2,6 +2,7 @@
   "name": "Second Opinion",
   "dockerComposeFile": "../compose.yaml",
   "service": "workspace",
+  "remoteUser": "node",
   "workspaceFolder": "/workspace",
   "shutdownAction": "stopCompose",
   "postCreateCommand": "pnpm install --frozen-lockfile"
