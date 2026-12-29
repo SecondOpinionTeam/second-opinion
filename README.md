@@ -57,6 +57,44 @@ Press `Ctrl+C` to stop the apps. To stop the container:
 docker compose stop
 ```
 
+## Database and accounts
+
+Supabase provides the local database, the accounts service (signing up and signing in) and a fake inbox. It is for development only, so use made-up data.
+
+Start it. The first time downloads several large images:
+
+```bash
+docker compose run --rm supabase start
+```
+
+See the addresses and keys:
+
+```bash
+docker compose run --rm supabase status
+```
+
+Stop it and keep the data:
+
+```bash
+docker compose run --rm supabase stop
+```
+
+| What             | From your computer       | From inside the project's container |
+| ---------------- | ------------------------ | ----------------------------------- |
+| Accounts service | <http://localhost:54321> | `http://host.docker.internal:54321` |
+| Database         | `localhost:54322`        | `host.docker.internal:54322`        |
+| Fake inbox       | <http://localhost:54324> | `http://host.docker.internal:54324` |
+
+The commands print some addresses with `host.docker.internal`. In your browser, use `localhost` instead.
+
+Inside a container, `localhost` means the container itself, so the apps need the second address. [.env.example](.env.example) lists the settings the apps will use.
+
+The settings are in [supabase/config.toml](supabase/config.toml). After changing them, stop and start Supabase again.
+
+While Supabase is running, other devices on the same network can reach it, and its passwords are publicly known. Never put real data in it, and stop it when you are on public Wi-Fi.
+
+The `supabase` container controls Docker, which is close to full control of your computer. Never give that access to the `workspace` container, where our apps run.
+
 ## Commands
 
 Run these as `docker compose exec workspace pnpm <command>`, or just `pnpm <command>` inside the container.

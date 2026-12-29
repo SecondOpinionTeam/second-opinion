@@ -14,7 +14,7 @@
     "check": "biome check .",
     "check:fix": "biome check --write .",
     "check:message": "git stripspace --strip-comments | commitlint",
-    "typecheck": "pnpm -r run typecheck",
+    "typecheck": "pnpm -r run typecheck && tsc --project tests/e2e/shell",
     "test": "pnpm -r run test",
     "test:integration": "pnpm -r run --if-present test:integration",
     "test:db": "pnpm --filter @second-opinion/database run test:db",
@@ -24,6 +24,7 @@
     "db:down": "pnpm --filter @second-opinion/database run db down",
     "db:seed": "pnpm --filter @second-opinion/database run db seed",
     "test:e2e": "pnpm -r run test:e2e",
+    "test:shell": "playwright test --config tests/e2e/shell/playwright.config.ts",
     "build": "pnpm -r run build",
     "verify": "pnpm run check && pnpm run typecheck && pnpm run test && pnpm run test:db && pnpm run test:integration && pnpm run test:e2e && pnpm run build"
   },
@@ -34,7 +35,10 @@
     "@biomejs/biome": "2.6.12",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
     "husky": "9.1.7",
-    "lint-staged": "17.7.1"
+    "lint-staged": "17.7.1",
+    "typescript": "6.0.3"
   }
 }

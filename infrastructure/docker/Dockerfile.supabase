@@ -1,0 +1,14 @@
+# The tool that starts and stops the local Supabase services.
+FROM docker:29.10.2-cli AS docker
+
+FROM node:26.15.1-bookworm-slim
+
+# The Supabase tool uses the "docker" program to start each service.
+COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
+
+RUN npm install --global supabase@3.8.0
+
+WORKDIR /project
+
+ENTRYPOINT ["supabase"]
+CMD ["--help"]
