@@ -1,7 +1,31 @@
 name: second-opinion
 
+networks:
+  migration-checks:
+    internal: true
+
 services:
+  # Temporary storage for rollback tests only. No host ports, Docker socket or app data.
+  migration-test:
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    networks: [migration-checks]
+    tmpfs:
+      - /var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: migration_test
+      POSTGRES_PASSWORD: disposable-test-only
+      POSTGRES_DB: migration_test
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "migration_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
   workspace:
+    networks: [default, migration-checks]
+    depends_on:
+      migration-test:
+        condition: service_healthy
     build:
       context: ./infrastructure/docker
       dockerfile: Dockerfile.dev

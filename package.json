@@ -17,9 +17,15 @@
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
     "test:integration": "pnpm -r run --if-present test:integration",
+    "test:db": "pnpm --filter @second-opinion/database run test:db",
+    "db:create": "pnpm --filter @second-opinion/database run db create",
+    "db:status": "pnpm --filter @second-opinion/database run db status",
+    "db:up": "pnpm --filter @second-opinion/database run db up",
+    "db:down": "pnpm --filter @second-opinion/database run db down",
+    "db:seed": "pnpm --filter @second-opinion/database run db seed",
     "test:e2e": "pnpm -r run test:e2e",
     "build": "pnpm -r run build",
-    "verify": "pnpm run check && pnpm run typecheck && pnpm run test && pnpm run test:integration && pnpm run test:e2e && pnpm run build"
+    "verify": "pnpm run check && pnpm run typecheck && pnpm run test && pnpm run test:db && pnpm run test:integration && pnpm run test:e2e && pnpm run build"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,css,svg}": "biome check --no-errors-on-unmatched"
