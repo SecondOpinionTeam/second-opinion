@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Second Opinion',
-  description: 'Five-minute calls with laptop experts for shoppers in Lahore.',
+  description: 'Five-minute calls with laptop experts.',
   icons: { apple: '/icons/apple-touch-icon.png' },
 };
 

@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: 'Second Opinion',
     short_name: 'Second Opinion',
-    description: 'Five-minute calls with laptop experts for shoppers in Lahore.',
+    description: 'Five-minute calls with laptop experts.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

@@ -31,10 +31,15 @@ test('serves the public pilot offer and a standalone manifest with usable icons'
   const manifest = await (await page.request.get('/manifest.webmanifest')).json();
   expect(manifest).toMatchObject({
     name: 'Second Opinion',
+    description: 'Five-minute calls with laptop experts.',
     display: 'standalone',
     start_url: '/',
     scope: '/',
   });
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    'content',
+    manifest.description,
+  );
   const touchIcon = page.locator('link[rel="apple-touch-icon"]');
   await expect(touchIcon).toHaveAttribute('href', '/icons/apple-touch-icon.png');
   const touchPng = await (await page.request.get('/icons/apple-touch-icon.png')).body();
@@ -63,8 +68,11 @@ for (const width of [320, 390, 768, 1360]) {
     });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: 'Second Opinion' })).toBeVisible();
-    await expect(page.getByText('Free during pilot')).toBeVisible();
-    await expect(page.getByRole('status')).toContainText('Rs. 0 due');
+    await expect(page.getByText('Free for now', { exact: true })).toBeVisible();
+    await expect(page.getByRole('status')).toHaveText('Planned price Rs. 499 Free for now', {
+      useInnerText: true,
+    });
+    await expect(page.getByRole('main')).not.toContainText(/Lahore|pilot/i);
     await expect(page.locator('s')).toHaveText('Rs. 499');
     await expect(page.locator('s')).toHaveCSS('text-decoration-line', 'line-through');
     await expect(page.getByText('Planned price', { exact: false })).toBeVisible();
@@ -108,12 +116,12 @@ test('shows loading, rejects a nonzero charge and recovers on retry', async ({ p
     return route.fulfill({ json: price });
   });
   await page.goto('/');
-  await expect(page.getByRole('status')).toHaveText('Checking the pilot offer…');
+  await expect(page.getByRole('status')).toHaveText('Checking the offer…');
   release();
   const retry = page.getByRole('button', { name: 'Try again' });
   const offerError = page.getByRole('main').getByRole('alert');
   await expect(offerError).toHaveText('We couldn’t confirm the offer.');
-  await expect(page.getByText('Free during pilot')).toHaveCount(0);
+  await expect(page.getByText('Free for now')).toHaveCount(0);
   await expect(page.locator('s')).toHaveCount(0);
   await page.keyboard.press('Tab');
   await expect(retry).toBeFocused();
@@ -123,7 +131,7 @@ test('shows loading, rejects a nonzero charge and recovers on retry', async ({ p
   await expect(offerError).toBeVisible();
   await expect(retry).toBeVisible();
   await retry.click();
-  await expect(page.getByText('Free during pilot')).toBeVisible();
+  await expect(page.getByText('Free for now')).toBeVisible();
   await expect(offerError).toHaveCount(0);
   expect(attempt).toBe(3);
 });

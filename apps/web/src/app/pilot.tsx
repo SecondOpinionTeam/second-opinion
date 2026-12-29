@@ -34,7 +34,7 @@ export function Offer() {
     };
   }, [price]);
 
-  if (price === 'loading') return <p role="status">Checking the pilot offer…</p>;
+  if (price === 'loading') return <p role="status">Checking the offer…</p>;
   if (price === 'error') {
     return (
       <div>
@@ -52,7 +52,7 @@ export function Offer() {
         Planned price <s>Rs. {(price.referenceMinor / 100).toLocaleString('en-PK')}</s>
       </p>
       <p>
-        <strong>Free during pilot</strong> · Rs. {price.dueMinor / 100} due
+        <strong>Free for now</strong>
       </p>
     </div>
   );
