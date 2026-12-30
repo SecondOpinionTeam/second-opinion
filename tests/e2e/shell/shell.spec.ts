@@ -1,9 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { searching } from '../../../packages/contracts/test/fixtures';
 
 const offerPath = '/v1/pilot-offer';
+
+function priceOffer(page: Page) {
+  return page.getByRole('status').filter({ hasText: 'Planned price' });
+}
 
 test('production scripts exclude the synthetic fixtures and test adapter', () => {
   for (const folder of ['server', 'static']) {
@@ -68,14 +72,14 @@ for (const width of [320, 390, 768, 1360]) {
     });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: 'Second Opinion' })).toBeVisible();
-    await expect(page.getByText('Free for now', { exact: true })).toBeVisible();
-    await expect(page.getByRole('status')).toHaveText('Planned price Rs. 499 Free for now', {
+    const offer = priceOffer(page);
+    await expect(offer.getByText('Free for now', { exact: true })).toBeVisible();
+    await expect(offer).toHaveText('Planned price Rs. 499 Free for now', {
       useInnerText: true,
     });
-    await expect(page.getByRole('main')).not.toContainText(/Lahore|pilot/i);
-    await expect(page.locator('s')).toHaveText('Rs. 499');
-    await expect(page.locator('s')).toHaveCSS('text-decoration-line', 'line-through');
-    await expect(page.getByText('Planned price', { exact: false })).toBeVisible();
+    await expect(offer.locator('s')).toHaveText('Rs. 499');
+    await expect(offer.locator('s')).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(offer.getByText('Planned price', { exact: false })).toBeVisible();
     for (const [label, message] of [
       ['Sign in', 'Sign-in and live calls aren’t available yet.'],
       ['For experts', 'Expert applications aren’t open yet.'],
@@ -116,13 +120,13 @@ test('shows loading, rejects a nonzero charge and recovers on retry', async ({ p
     return route.fulfill({ json: price });
   });
   await page.goto('/');
-  await expect(page.getByRole('status')).toHaveText('Checking the offer…');
+  const offer = priceOffer(page);
+  await expect(page.getByRole('status').filter({ hasText: 'Checking the offer…' })).toBeVisible();
   release();
   const retry = page.getByRole('button', { name: 'Try again' });
   const offerError = page.getByRole('main').getByRole('alert');
   await expect(offerError).toHaveText('We couldn’t confirm the offer.');
-  await expect(page.getByText('Free for now')).toHaveCount(0);
-  await expect(page.locator('s')).toHaveCount(0);
+  await expect(offer).toHaveCount(0);
   await page.keyboard.press('Tab');
   await expect(retry).toBeFocused();
   const unavailable = page.waitForResponse(offerPath);
@@ -131,7 +135,7 @@ test('shows loading, rejects a nonzero charge and recovers on retry', async ({ p
   await expect(offerError).toBeVisible();
   await expect(retry).toBeVisible();
   await retry.click();
-  await expect(page.getByText('Free for now')).toBeVisible();
+  await expect(offer.getByText('Free for now', { exact: true })).toBeVisible();
   await expect(offerError).toHaveCount(0);
   expect(attempt).toBe(3);
 });

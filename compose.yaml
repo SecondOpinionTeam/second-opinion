@@ -3,8 +3,8 @@ name: second-opinion
 services:
   workspace:
     build:
-      context: ./infrastructure/docker
-      dockerfile: Dockerfile.dev
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.dev
     working_dir: /workspace
     # Cleans up finished background processes and stops the container quickly.
     init: true

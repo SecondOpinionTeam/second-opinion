@@ -1,0 +1,5 @@
+# Only dependency metadata is needed to install the matching browser.
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml

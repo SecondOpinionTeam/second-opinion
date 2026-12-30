@@ -41,5 +41,8 @@ jobs:
       - name: Install our packages (fails if the lockfile is outdated)
         run: pnpm install --frozen-lockfile
 
-      - name: Run style, type, test and build checks
+      - name: Install headless Chromium and its system dependencies
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
+      - name: Run all checks, builds and browser tests
         run: pnpm verify
