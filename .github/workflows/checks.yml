@@ -20,6 +20,18 @@ jobs:
     name: pilot-quality
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    services:
+      migration-test:
+        image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+        env:
+          POSTGRES_USER: migration_test
+          POSTGRES_PASSWORD: disposable-test-only
+          POSTGRES_DB: migration_test
+        ports:
+          - "127.0.0.1:55432:5432"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U migration_test"
+          --health-interval 2s --health-timeout 3s --health-retries 20
     env:
       # The commit hooks are only for people's own computers.
       HUSKY: "0"
@@ -43,5 +55,5 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps --only-shell chromium
 
-      - name: Run style, type, test and build checks
+      - name: Run style, type, test, migration rollback and build checks
         run: pnpm verify
