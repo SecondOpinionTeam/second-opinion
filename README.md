@@ -13,7 +13,7 @@ You don't need Node or pnpm on your computer. They run inside the project's cont
 
 Run these from the project folder.
 
-1. Build and start the container:
+1. Build and start the container. The image includes headless Chromium and its system libraries, installed by the project's locked Playwright version.
 
    ```bash
    docker compose up -d --build
@@ -29,6 +29,12 @@ Run these from the project folder.
 
    ```bash
    git config --get core.hooksPath
+   ```
+
+4. Run the full suite, including the seven browser tests.
+
+   ```bash
+   docker compose exec workspace pnpm verify
    ```
 
 If you use VS Code, "Reopen in Container" does steps 1 and 2 for you.
@@ -172,16 +178,31 @@ To reset only the throwaway service, run `docker compose stop migration-test` th
 
 Run these as `docker compose exec workspace pnpm <command>`, or just `pnpm <command>` inside the container.
 
-| Command     | What it does                                  |
-| ----------- | --------------------------------------------- |
-| `dev`       | Runs the website and backend                  |
-| `check`     | Looks for style problems and likely mistakes  |
-| `check:fix` | Fixes what it safely can                      |
-| `typecheck` | Looks for data-type mistakes                  |
-| `test`      | Runs the unit tests                           |
-| `test:e2e`  | Tests the whole backend                       |
-| `build`     | Builds the website and backend                |
-| `verify`    | Runs all the checks and tests, then the build |
+| Command            | What it does                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------- |
+| `dev`              | Runs the website and backend                                                          |
+| `check`            | Looks for style problems and likely mistakes                                          |
+| `check:fix`        | Fixes what it safely can                                                              |
+| `typecheck`        | Looks for data-type mistakes                                                          |
+| `test`             | Runs the unit tests                                                                   |
+| `test:integration` | Runs integration suites in packages that define them                                  |
+| `test:e2e`         | Runs backend end-to-end tests                                                         |
+| `test:shell`       | Runs the seven Playwright tests against the built website                             |
+| `build`            | Builds the website and backend                                                        |
+| `verify`           | Runs style, types and non-browser tests, builds the apps, then runs `test:shell` once |
+
+### Run only the browser tests
+
+**Existing copies.** After pulling this change or upgrading Playwright, repeat steps 1 and 2 of [First-time setup](#first-time-setup) to rebuild the workspace and install the locked packages. Chromium runs inside Docker. You don't need to install a browser on your computer.
+
+Build first so the tests see your latest changes. If you already have an up-to-date production build, run only the second command.
+
+```bash
+docker compose exec workspace pnpm build
+docker compose exec workspace pnpm test:shell
+```
+
+Playwright starts a temporary production server at `127.0.0.1:3721` inside the container and stops it afterwards. The tests use headless Chromium. They do not need `pnpm dev`, a running API or Supabase.
 
 ## Automatic checks
 
@@ -193,7 +214,7 @@ These run by themselves, whether you use Git on your computer or inside the cont
 | You commit | The message: one line, up to 72 characters, such as `feat(calls): allow audio fallback` |
 | You push   | Everything in `pnpm verify`                                                             |
 
-GitHub also runs `pnpm verify` on every pull request, and again after a merge into `main`. The result appears on the pull request as `pilot-quality`. If it fails, open **Details** to see why, then push a fix to the same branch.
+If any test fails, the pre-push hook stops the push. On pull requests and pushes to `main`, GitHub installs the matching Chromium runtime and runs the same `pnpm verify` command. Browser failures fail `pilot-quality`. Open **Details** to see the failing test, then push a fix to the same branch.
 
 A message starts with one of: `feat`, `fix`, `chore`, `refactor`, `docs`, `test`, `style`, `perf`, `build`, `ci`, `revert`. Longer explanations go in the pull request.
 

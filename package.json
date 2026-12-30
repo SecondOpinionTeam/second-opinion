@@ -26,7 +26,7 @@
     "test:e2e": "pnpm -r run test:e2e",
     "test:shell": "playwright test --config tests/e2e/shell/playwright.config.ts",
     "build": "pnpm -r run build",
-    "verify": "pnpm run check && pnpm run typecheck && pnpm run test && pnpm run test:db && pnpm run test:integration && pnpm run test:e2e && pnpm run build"
+    "verify": "pnpm run check && pnpm run typecheck && pnpm run test && pnpm run test:db && pnpm run test:integration && pnpm run test:e2e && pnpm run build && pnpm run test:shell"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,css,svg}": "biome check --no-errors-on-unmatched"
