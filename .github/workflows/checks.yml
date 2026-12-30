@@ -38,8 +38,10 @@ jobs:
         with:
           node-version-file: package.json
 
-      - name: Install our packages (fails if the lockfile is outdated)
-        run: pnpm install --frozen-lockfile
+      - name: Install locked packages and headless Chromium
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps --only-shell chromium
 
       - name: Run style, type, test and build checks
         run: pnpm verify

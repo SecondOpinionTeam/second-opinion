@@ -1,6 +1,19 @@
-FROM node:26.15.1-bookworm
+FROM node:26.15.1-bookworm AS tools
 
 RUN npm install --global pnpm@12.31.0
+
+# Use the locked Playwright CLI before the workspace is mounted.
+FROM tools AS browser-installer
+WORKDIR /installer
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile --ignore-scripts
+
+FROM tools
+# Keep Chromium outside /workspace and root's home so the node user can launch it.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+RUN --mount=type=bind,from=browser-installer,source=/installer,target=/installer \
+    /installer/node_modules/.bin/playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/*
 
 # The project folder is shared from the host and may have a different owner there.
 # Without this, Git refuses to work in it.
