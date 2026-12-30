@@ -2,6 +2,7 @@
 
 import { type PilotPricing, pilotPricingSchema } from '@second-opinion/contracts/consultations';
 import { useEffect, useState } from 'react';
+import { callBackend } from '../lib/backend';
 
 export function Offer() {
   const [price, setPrice] = useState<PilotPricing | 'loading' | 'error'>('loading');
@@ -9,29 +10,12 @@ export function Offer() {
   useEffect(() => {
     if (price !== 'loading') return;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    let active = true;
-    async function load() {
-      try {
-        const response = await fetch('/v1/pilot-offer', {
-          signal: controller.signal,
-          cache: 'no-store',
-        });
-        if (!response.ok) throw new Error('Offer unavailable');
-        const offer = pilotPricingSchema.parse(await response.json());
-        if (active) setPrice(offer);
-      } catch {
-        if (active) setPrice('error');
-      } finally {
-        clearTimeout(timeout);
-      }
-    }
-    load();
-    return () => {
-      active = false;
-      controller.abort();
-      clearTimeout(timeout);
-    };
+    callBackend('/v1/pilot-offer', pilotPricingSchema, { signal: controller.signal })
+      .then(setPrice)
+      .catch(() => {
+        if (!controller.signal.aborted) setPrice('error');
+      });
+    return () => controller.abort();
   }, [price]);
 
   if (price === 'loading') return <p role="status">Checking the offer…</p>;

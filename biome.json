@@ -29,7 +29,7 @@
   },
   "overrides": [
     {
-      "includes": ["apps/api/src/**/*.ts"],
+      "includes": ["apps/api/src/**/*.ts", "apps/api/test/**/*.ts"],
       "linter": {
         "rules": {
           "style": {

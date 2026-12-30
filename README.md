@@ -31,7 +31,13 @@ Run these from the project folder.
    git config --get core.hooksPath
    ```
 
-4. Run the full suite, including the seven browser tests.
+4. Create your settings file. The backend needs it to start:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+5. Run the full suite, including the eight browser tests.
 
    ```bash
    docker compose exec workspace pnpm verify
@@ -53,10 +59,14 @@ This starts `migration-test` and connects `workspace` to it. Without this Postgr
 
 ## Daily use
 
-Start the container, then the website and backend:
+Start the container and the database, then the website and backend. The backend stops if the database is not running or `.env` is missing:
 
 ```bash
 docker compose up -d
+```
+
+```bash
+docker compose run --rm supabase start
 ```
 
 ```bash
@@ -69,11 +79,26 @@ docker compose exec workspace pnpm dev
 | Backend              | <http://localhost:4000>        |
 | Backend health check | <http://localhost:4000/health> |
 
+The price on the home page comes from the backend, so seeing it means both are working together.
+
 Press `Ctrl+C` to stop the apps. To stop the container:
 
 ```bash
 docker compose stop
 ```
+
+## How the website and backend talk
+
+```text
+browser -> website -> /v1/... -> backend -> database
+```
+
+- **Addresses.** Every backend address starts with `/v1`, except `/health`. The browser only talks to the website, which passes `/v1` on to the backend. Set `API_INTERNAL_URL` if the backend is not at `http://127.0.0.1:4000`.
+- **Calling the backend.** Screens use `callBackend` from `apps/web/src/lib/backend.ts`, never `fetch` directly.
+- **Checking input.** Declare it with a schema, such as `@Body({ schema: questionSchema })`. Bad input is refused with 422.
+- **Errors.** Every failed request returns `status`, `code` and `requestId`, defined in `packages/contracts/src/errors`. For a more precise code, throw `new ConflictException({ code: 'OFFER_TAKEN' })`. Unexpected failures are logged with the same `requestId`.
+- **Limit.** Each network address may send 100 requests a minute. After that it gets 429, and `Retry-After` says how many seconds to wait.
+- **Database.** A feature asks for `DataSource` from `@second-opinion/database` in its constructor.
 
 ## Database and accounts
 
@@ -187,7 +212,7 @@ Run these as `docker compose exec workspace pnpm <command>`, or just `pnpm <comm
 | `test`             | Runs the unit tests                                                                   |
 | `test:integration` | Runs integration suites in packages that define them                                  |
 | `test:e2e`         | Runs backend end-to-end tests                                                         |
-| `test:shell`       | Runs the seven Playwright tests against the built website                             |
+| `test:shell`       | Runs the eight Playwright tests against the built website and backend                 |
 | `build`            | Builds the website and backend                                                        |
 | `verify`           | Runs style, types and non-browser tests, builds the apps, then runs `test:shell` once |
 
@@ -202,7 +227,7 @@ docker compose exec workspace pnpm build
 docker compose exec workspace pnpm test:shell
 ```
 
-Playwright starts a temporary production server at `127.0.0.1:3721` inside the container and stops it afterwards. The tests use headless Chromium. They do not need `pnpm dev`, a running API or Supabase.
+Playwright starts the built website at `127.0.0.1:3721` and the built backend at `127.0.0.1:3722` inside the container, and stops both afterwards. The tests use headless Chromium and the throwaway `migration-test` database. They do not need `pnpm dev` or Supabase.
 
 ## Automatic checks
 

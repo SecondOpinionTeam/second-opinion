@@ -1,8 +1,25 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module.js';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { appModule } from './app.module.js';
+import { configure } from './configure.js';
+import { readSettings } from './settings.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  await app.listen(process.env.PORT ?? 4000);
+  // For local development. Settings that are already set are never replaced.
+  const envFile = fileURLToPath(new URL('../../../.env', import.meta.url));
+  if (existsSync(envFile)) process.loadEnvFile(envFile);
+
+  const settings = readSettings(process.env);
+  const app = await NestFactory.create<NestExpressApplication>(appModule(settings), {
+    abortOnError: false,
+  });
+  configure(app);
+  await app.listen(settings.PORT);
 }
-await bootstrap();
+
+bootstrap().catch((error: unknown) => {
+  console.error(`The backend could not start. ${error instanceof Error ? error.message : error}`);
+  process.exit(1);
+});

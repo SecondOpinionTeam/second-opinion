@@ -57,12 +57,6 @@ export const invitationSchema = z
     },
   );
 
-export const requestErrorSchema = z.strictObject({
-  status: z.literal([401, 403, 404, 409, 422, 429]),
-  code: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
-  requestId: z.uuid(),
-});
-
 const base = {
   id: z.uuid(),
   revision: z.int().positive(),
