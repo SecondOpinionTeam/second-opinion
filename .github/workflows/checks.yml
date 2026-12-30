@@ -44,5 +44,11 @@ jobs:
       - name: Install headless Chromium and its system dependencies
         run: pnpm exec playwright install --with-deps --only-shell chromium
 
+      - name: Simulate a wrong offer in the disposable draft checkout for issue 49
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft && github.head_ref == 'ci/49-browser-checks'
+        run: |
+          sed -i 's|<strong>Free for now</strong>|<strong>Incorrect test label</strong>|' apps/web/src/app/pilot.tsx
+          grep -q 'Incorrect test label' apps/web/src/app/pilot.tsx
+
       - name: Run all checks, builds and browser tests
         run: pnpm verify
