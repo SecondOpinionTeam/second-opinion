@@ -31,19 +31,13 @@ Run these from the project folder.
    git config --get core.hooksPath
    ```
 
+4. Run the full suite, including the seven browser tests.
+
+   ```bash
+   docker compose exec workspace pnpm verify
+   ```
+
 If you use VS Code, "Reopen in Container" does steps 1 and 2 for you.
-
-### Enable browser checks in an existing copy
-
-After pulling this change or upgrading Playwright, rebuild the workspace and verify it once. No browser installation is needed on your computer.
-
-```bash
-docker compose up -d --build workspace
-docker compose exec workspace pnpm install --frozen-lockfile
-docker compose exec workspace pnpm verify
-```
-
-The last command should finish with seven passing Playwright tests. If Chromium is missing, repeat the rebuild above.
 
 ## Daily use
 
@@ -125,6 +119,8 @@ Run these as `docker compose exec workspace pnpm <command>`, or just `pnpm <comm
 | `verify`           | Runs style, types and non-browser tests, builds the apps, then runs `test:shell` once |
 
 ### Run only the browser tests
+
+**Existing copies.** After pulling this change or upgrading Playwright, repeat steps 1 and 2 of [First-time setup](#first-time-setup) to rebuild the workspace and install the locked packages. Chromium runs inside Docker. You don't need to install a browser on your computer.
 
 Build first so the tests see your latest changes. If you already have an up-to-date production build, run only the second command.
 
