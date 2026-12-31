@@ -109,6 +109,21 @@ browser -> website -> /v1/... -> backend -> database
 - **Sign-in.** Every backend address is private unless it is marked `@Public()`. A private one gets the signed-in person's id with `@PersonId()`, or email with `@PersonEmail()`. Never take these from the request itself. Screens call private addresses with `callPrivate` from `apps/web/src/features/auth/accounts.ts`.
 - **Database.** A feature asks for `DataSource` from `@second-opinion/database` in its constructor. It describes its table with an `EntitySchema`, as in `apps/api/src/auth/profiles.ts`, and lists it in `app.module.ts`.
 
+## Asking for an expert
+
+| Address                      | What it does                                                |
+| ---------------------------- | ----------------------------------------------------------- |
+| `POST /v1/consultations`     | Saves a shopper's question and starts the two-minute search |
+| `GET /v1/consultations/open` | The shopper's request that is still going on, or `null`     |
+| `GET /v1/consultations/:id`  | One of the shopper's own requests                           |
+
+- **Sending twice is safe.** The page makes a new UUID for each request and sends it as `Idempotency-Key`. Trying again with the same key returns the first request. The same key with different details gets 409 `KEY_REUSED`.
+- **One open request.** A second one gets 409 `REQUEST_ALREADY_OPEN`. A request closes two minutes after it was made if nobody accepted it. For now, that happens when its shopper next reads or sends one.
+- **The backend decides** the price, the times and the status. The database also refuses a price above zero, a longer deadline, a second open request for a shopper and a second active one for an expert.
+- **Private.** Someone else's request gets 404, the same as one that doesn't exist.
+
+There is no screen for this yet, and no expert can answer.
+
 ## Signing in
 
 People type their email and get a 6-digit code. There is no password. Locally, the code arrives in the fake inbox at <http://localhost:54324>.

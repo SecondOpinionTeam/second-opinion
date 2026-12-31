@@ -6,6 +6,7 @@
   "exports": {
     "./auth": "./src/auth/index.ts",
     "./consultations": "./src/consultations/index.ts",
+    "./consultations/request": "./src/consultations/request.ts",
     "./errors": "./src/errors/index.ts"
   },
   "scripts": {
