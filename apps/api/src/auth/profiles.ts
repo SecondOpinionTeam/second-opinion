@@ -18,6 +18,16 @@ export const profileRows = new EntitySchema<ProfileRow>({
   },
 });
 
+// The accounts service owns this table. We only read it, and only where someone may see the email.
+export const accountRows = new EntitySchema<{ id: string; email: string | null }>({
+  name: 'users',
+  schema: 'auth',
+  columns: {
+    id: { type: 'uuid', primary: true },
+    email: { type: 'text', nullable: true },
+  },
+});
+
 const profileOf = ({ id, name, isAdmin, expertStatus }: ProfileRow): Profile => ({
   id,
   name,

@@ -8,7 +8,8 @@
     "./consultations": "./src/consultations/index.ts",
     "./consultations/request": "./src/consultations/request.ts",
     "./errors": "./src/errors/index.ts",
-    "./experts": "./src/experts/index.ts"
+    "./experts": "./src/experts/index.ts",
+    "./experts/admin": "./src/experts/admin.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

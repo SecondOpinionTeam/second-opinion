@@ -5,7 +5,7 @@ import { DataSource } from '@second-opinion/database';
 import { Accounts } from './auth/accounts.js';
 import { CodeLimit, codeLimitRows } from './auth/code-limit.js';
 import { MeController } from './auth/me.controller.js';
-import { Profiles, profileRows } from './auth/profiles.js';
+import { accountRows, Profiles, profileRows } from './auth/profiles.js';
 import { RoleGuard } from './auth/role.guard.js';
 import { SignInController } from './auth/sign-in.controller.js';
 import { SignedInGuard } from './auth/signed-in.guard.js';
@@ -15,6 +15,8 @@ import { Consultations } from './consultations/consultations.js';
 import { DatabaseModule } from './database.module.js';
 import { ApplicationsController } from './experts/applications.controller.js';
 import { Applications, applicationRows } from './experts/applications.js';
+import { DecisionsController } from './experts/decisions.controller.js';
+import { Decisions, decisionRows } from './experts/decisions.js';
 import { HealthController } from './health.controller.js';
 import { Jobs, jobRows } from './jobs/jobs.js';
 import { Worker } from './jobs/worker.js';
@@ -33,11 +35,13 @@ export function appModule(settings: Settings): DynamicModule {
     module: AppModule,
     imports: [
       DatabaseModule.register(settings.DATABASE_URL, [
+        accountRows,
         profileRows,
         codeLimitRows,
         consultationRows,
         jobRows,
         applicationRows,
+        decisionRows,
       ]),
       ThrottlerModule.forRoot([{ ttl: 60_000, limit: requestsPerMinute }]),
     ],
@@ -48,11 +52,13 @@ export function appModule(settings: Settings): DynamicModule {
       MeController,
       ConsultationsController,
       ApplicationsController,
+      DecisionsController,
     ],
     providers: [
       Profiles,
       Consultations,
       Applications,
+      Decisions,
       Jobs,
       Worker,
       {

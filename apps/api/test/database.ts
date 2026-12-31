@@ -29,6 +29,11 @@ export async function createTestDatabase(name: string) {
   execFileSync(process.execPath, [cli, 'up'], {
     env: { ...process.env, MIGRATION_DATABASE_URL: testDatabaseUrl(name) },
   });
+  // Supabase brings this table. Here it has only what we read.
+  await queryTestDatabase(
+    name,
+    'CREATE SCHEMA auth; CREATE TABLE auth.users (id uuid PRIMARY KEY, email text)',
+  );
 }
 
 // The browser tests run this file on its own: node database.ts <name>

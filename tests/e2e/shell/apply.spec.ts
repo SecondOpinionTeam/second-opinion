@@ -8,6 +8,7 @@ test.beforeEach(({ context }) => useTestAccounts(context));
 const title = 'Help people choose the right laptop';
 const skills = (page: Page) => page.getByLabel('What can you help with?');
 const shopDetails = (page: Page) => page.getByLabel('Which shop, and what do you do there?');
+const phone = (page: Page) => page.getByLabel(/WhatsApp number/);
 const choice = (page: Page, name: string) => page.getByRole('radio', { name, exact: true });
 const time = (page: Page, name: string) => page.getByRole('checkbox', { name, exact: true });
 const terms = (page: Page) => page.getByRole('checkbox', { name: /I agree to the expert terms/ });
@@ -27,6 +28,7 @@ async function fill(page: Page) {
   await skills(page).fill('Used ThinkPads.\nBattery faults.');
   await choice(page, 'Yes').check();
   await shopDetails(page).fill('Repairs at a shop in Hafeez Centre');
+  await phone(page).fill('0300-1234567');
   await time(page, 'Mornings').check();
   await time(page, 'Evenings').check();
 }
@@ -48,6 +50,7 @@ test('saves a draft, finishes it later and sends it', async ({ page }) => {
   await expect(choice(page, '4 or more')).toBeChecked();
   await expect(skills(page)).toHaveValue('Used ThinkPads.\nBattery faults.');
   await expect(shopDetails(page)).toHaveValue('Repairs at a shop in Hafeez Centre');
+  await expect(phone(page)).toHaveValue('0300 1234567');
   await expect(time(page, 'Mornings')).toBeChecked();
   await expect(time(page, 'Afternoons')).not.toBeChecked();
 
@@ -62,6 +65,7 @@ test('saves a draft, finishes it later and sends it', async ({ page }) => {
     earnsFromShop: true,
     shopDetails: 'Repairs at a shop in Hafeez Centre',
     hours: ['EVENINGS'],
+    phone: '+923001234567',
     acceptsTerms: true,
   });
   await expect(checking(page)).toBeFocused();
@@ -81,10 +85,15 @@ test('says what is missing and sends nothing', async ({ page }) => {
   await expect(page.getByText('Choose one.')).toHaveCount(2);
   await expect(page.getByText('Tell us what you can help with.')).toBeVisible();
   await expect(page.getByText('Choose at least one.')).toBeVisible();
+  await expect(page.getByText('Type your WhatsApp number.')).toBeVisible();
   await expect(page.getByText('Tick the box to agree.')).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: /Years of experience/ })).toBeFocused();
 
   await fill(page);
+  await phone(page).fill('0300 123');
+  await button(page, 'Save and finish later').click();
+  await expect(page.getByText('Type a mobile number, such as 0300 1234567.')).toBeVisible();
+  await phone(page).fill('0300 1234567');
   await shopDetails(page).fill('');
   await terms(page).check();
   await button(page, 'Send application').click();

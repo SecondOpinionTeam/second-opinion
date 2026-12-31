@@ -4,12 +4,13 @@ import { BackButton } from '@second-opinion/ui/back-button';
 import { ErrorText, Field } from '@second-opinion/ui/field';
 import { Header } from '@second-opinion/ui/header';
 import { SubmitButton } from '@second-opinion/ui/submit-button';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
-import { forgetDraft } from '../ask/draft';
-import { accounts, useSession } from './accounts';
+import { useSession } from './accounts';
 import { changeProfile, nameError, readProfile } from './profile';
 import { useForm } from './use-form';
+import { useSignOut } from './use-sign-out';
 import { useVisit } from './use-visit';
 
 export function Account() {
@@ -20,10 +21,11 @@ function Details() {
   const router = useRouter();
   const session = useSession();
   const [name, setName] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [failed, setFailed] = useState(false);
   const [saved, setSaved] = useState(false);
   const { form, busy, errors, run, clear } = useForm<'name'>();
-  const leaving = useForm<'form'>();
+  const leaving = useSignOut();
   const signedOut = session === null;
 
   useEffect(() => {
@@ -37,6 +39,7 @@ function Details() {
       .then((profile) => {
         if (left) return;
         // They left before giving a name. That step is on the sign-in page.
+        setIsAdmin(profile.isAdmin);
         if (profile.name) setName(profile.name);
         else router.replace('/sign-in');
       })
@@ -57,14 +60,7 @@ function Details() {
 
   function signOut() {
     setSaved(false);
-    leaving.run({}, 'form', async () => {
-      // Only this browser. Other devices stay signed in.
-      const { error } = await accounts().signOut({ scope: 'local' });
-      if (error) throw error;
-      forgetDraft();
-      // Loads the page completely, so nothing private stays in memory for the next person.
-      window.location.replace('/');
-    });
+    leaving.signOut();
   }
 
   return (
@@ -128,7 +124,12 @@ function Details() {
             )}
           </form>
         )}
-        <ErrorText>{errors.form ?? leaving.errors.form}</ErrorText>
+        <ErrorText>{errors.form ?? leaving.error}</ErrorText>
+        {isAdmin && (
+          <Link href="/admin/applications" className="text-link mt-5 self-start">
+            Expert applications
+          </Link>
+        )}
         <button
           type="button"
           className="text-link mt-auto self-center lg:mt-5"

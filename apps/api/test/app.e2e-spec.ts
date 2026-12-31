@@ -9,6 +9,7 @@ import {
 } from '@second-opinion/contracts/consultations';
 import { requestErrorSchema } from '@second-opinion/contracts/errors';
 import { myApplicationSchema } from '@second-opinion/contracts/experts';
+import { applicantListSchema, applicantSchema } from '@second-opinion/contracts/experts/admin';
 import { DataSource } from '@second-opinion/database';
 import request from 'supertest';
 import { z } from 'zod';
@@ -440,6 +441,7 @@ describe('backend', () => {
       earnsFromShop: null,
       shopDetails: null,
       hours: [],
+      phone: null,
     };
     const answers = {
       experience: 'FROM_4',
@@ -447,6 +449,7 @@ describe('backend', () => {
       earnsFromShop: true,
       shopDetails: 'Repairs at a shop in Hafeez Centre',
       hours: ['MORNINGS', 'EVENINGS'],
+      phone: '+923001234567',
     };
     const complete = { ...answers, acceptsTerms: true };
     const query = (sql: string, values: unknown[]) => app.get(DataSource).query(sql, values);
@@ -463,7 +466,7 @@ describe('backend', () => {
         read: async () => myApplicationSchema.parse((await call('get').expect(200)).body),
         save: (body: object) => call('put').send(body),
         send: (body: object = complete) => call('post').send(body),
-        // As the approval of experts (#52) will do it.
+        // Skips the admin, whose part is tested further down.
         decide: async (status: string, feedback: string | null = null) => {
           await query('UPDATE app.profiles SET expert_status = $2 WHERE id = $1', [id, status]);
           await query('UPDATE app.expert_applications SET feedback = $2 WHERE person_id = $1', [
@@ -498,6 +501,8 @@ describe('backend', () => {
         { ...complete, acceptsTerms: false },
         { ...complete, acceptsTerms: undefined },
         { ...complete, skills: ' ' },
+        { ...complete, phone: null },
+        { ...complete, phone: '042 35761234' },
         { ...complete, hours: [] },
         { ...complete, hours: ['MORNINGS', 'MORNINGS'] },
         { ...complete, experience: 'LOTS' },
@@ -573,6 +578,189 @@ describe('backend', () => {
         ]);
         await expect(change).rejects.toMatchObject({ code: '23514' });
       }
+    });
+  });
+
+  describe('decisions on experts', () => {
+    const complete = {
+      experience: 'FROM_1_TO_3',
+      skills: 'Gaming laptops',
+      earnsFromShop: false,
+      shopDetails: null,
+      hours: ['EVENINGS'],
+      phone: '0300 1234567',
+      acceptsTerms: true,
+    };
+    const query = (sql: string, values: unknown[] = []) => app.get(DataSource).query(sql, values);
+    let count = 0;
+
+    async function person(name: string, isAdmin = false) {
+      count += 1;
+      const email = `decision-${count}@example.test`;
+      const { id, token } = accounts.signIn(email);
+      await query('INSERT INTO auth.users (id, email) VALUES ($1, $2)', [id, email]);
+      const call = (method: 'get' | 'post' | 'put' | 'patch', path: string) =>
+        server()[method](`/v1/${path}`).set('Authorization', `Bearer ${token}`);
+      await call('patch', 'me').send({ name, acceptsTerms: true }).expect(200);
+      await query('UPDATE app.profiles SET is_admin = $2 WHERE id = $1', [id, isAdmin]);
+      const read = async (expert: string) =>
+        applicantSchema.parse((await call('get', `admin/applications/${expert}`).expect(200)).body);
+      const post = (expert: string, body: object) =>
+        call('post', `admin/applications/${expert}/decision`).send(body);
+      return {
+        id,
+        email,
+        call,
+        read,
+        post,
+        // Sends the application, or sends it again.
+        apply: (change: object = {}) =>
+          call('post', 'me/application')
+            .send({ ...complete, ...change })
+            .expect(201),
+        // Decides on what they see right now.
+        decide: async (expert: string, to: string, reason: string | null = null) => {
+          const { status, sentAt } = await read(expert);
+          return post(expert, { from: status, to, sentAt, reason });
+        },
+      };
+    }
+
+    it('records every decision, and the expert route follows the latest one', async () => {
+      const [admin, other] = [await person('Nadia', true), await person('Omar', true)];
+      const expert = await person('Bilal');
+      await expert.apply();
+      const allowed = async () => (await expert.call('get', 'for-experts')).status;
+      expect(await allowed()).toBe(403);
+
+      expect((await admin.decide(expert.id, 'REJECTED', ' Which laptops? ')).status).toBe(201);
+      expect(await allowed()).toBe(403);
+      const mine = await expert.call('get', 'me/application');
+      expect(mine.body).toMatchObject({ status: 'REJECTED', feedback: 'Which laptops?' });
+      await expert.apply({ skills: 'Dells' });
+      await admin.decide(expert.id, 'APPROVED');
+      expect(await allowed()).toBe(200);
+      await other.decide(expert.id, 'SUSPENDED', 'Promoted a shop');
+      expect(await allowed()).toBe(403);
+      // The reason for a suspension is only for admins.
+      const suspended = await expert.call('get', 'me/application');
+      expect(suspended.body).toMatchObject({ status: 'SUSPENDED', feedback: null });
+      expect(suspended.text).not.toContain('Promoted');
+      await admin.decide(expert.id, 'APPROVED');
+      expect(await allowed()).toBe(200);
+
+      const { decisions, answers, isOwn, email } = await admin.read(expert.id);
+      expect(email).toBe(expert.email);
+      expect(isOwn).toBe(false);
+      expect(answers).toMatchObject({ skills: 'Dells', phone: '+923001234567' });
+      expect(decisions.map(({ id: _, at: __, ...decision }) => decision)).toEqual([
+        { from: 'SUSPENDED', to: 'APPROVED', reason: null, by: 'Nadia' },
+        { from: 'APPROVED', to: 'SUSPENDED', reason: 'Promoted a shop', by: 'Omar' },
+        { from: 'WAITING', to: 'APPROVED', reason: null, by: 'Nadia' },
+        { from: 'WAITING', to: 'REJECTED', reason: 'Which laptops?', by: 'Nadia' },
+      ]);
+    });
+
+    it('keeps one decision when two admins decide at once', async () => {
+      const [admin, other] = [await person('Nadia', true), await person('Omar', true)];
+      const expert = await person('Bilal');
+      await expert.apply();
+      const { sentAt } = await admin.read(expert.id);
+      const seen = { from: 'WAITING', sentAt };
+      const replies = await Promise.all([
+        admin.post(expert.id, { ...seen, to: 'APPROVED', reason: null }),
+        other.post(expert.id, { ...seen, to: 'REJECTED', reason: 'No' }),
+      ]);
+      expect(replies.map(({ status }) => status).sort()).toEqual([201, 409]);
+      const late = replies.find(({ status }) => status === 409);
+      expect(late?.body.code).toBe('ALREADY_DECIDED');
+      const { decisions, status } = await admin.read(expert.id);
+      expect(decisions).toHaveLength(1);
+      expect(decisions[0].to).toBe(status);
+    });
+
+    it('refuses a decision on answers the admin has not seen', async () => {
+      const [admin, other] = [await person('Nadia', true), await person('Omar', true)];
+      const expert = await person('Bilal');
+      await expert.apply();
+      const { sentAt } = await admin.read(expert.id);
+      await other.decide(expert.id, 'REJECTED', 'Say more');
+      // While it is being changed, admins don't see it.
+      const { acceptsTerms: _, ...draft } = complete;
+      await expert.call('put', 'me/application').send(draft).expect(200);
+      expect(await admin.read(expert.id)).toMatchObject({ sentAt: null, answers: null });
+      await expert.apply({ skills: 'Something else' });
+      const old = { from: 'WAITING', to: 'APPROVED', sentAt, reason: null };
+      expectError(await admin.post(expert.id, old), 409, 'ALREADY_DECIDED');
+    });
+
+    it('refuses everyone but admins, and nobody decides about themselves', async () => {
+      const admin = await person('Nadia', true);
+      await admin.apply();
+      const { sentAt, isOwn } = await admin.read(admin.id);
+      expect(isOwn).toBe(true);
+      const approve = { from: 'WAITING', to: 'APPROVED', sentAt, reason: null };
+      expectError(await admin.post(admin.id, approve), 403, 'OWN_APPLICATION');
+
+      const expert = await person('Bilal');
+      await expert.apply();
+      await admin.decide(expert.id, 'APPROVED');
+      expectError(await expert.call('get', 'admin/applications'), 403, 'FORBIDDEN');
+      const about = `admin/applications/${admin.id}`;
+      expectError(await expert.call('get', about), 403, 'FORBIDDEN');
+      expectError(await expert.post(admin.id, approve), 403, 'FORBIDDEN');
+      expectError(await server().get('/v1/admin/applications'), 401, 'UNAUTHENTICATED');
+      expect((await admin.read(admin.id)).status).toBe('WAITING');
+    });
+
+    it('refuses a missing reason, a skipped step and unknown people', async () => {
+      const admin = await person('Nadia', true);
+      const expert = await person('Bilal');
+      const wait = { from: 'WAITING', sentAt: null, reason: null };
+      expectError(await admin.post(expert.id, { ...wait, to: 'APPROVED' }), 404, 'NOT_FOUND');
+      expectError(await admin.post(randomUUID(), { ...wait, to: 'APPROVED' }), 404, 'NOT_FOUND');
+      await expert.apply();
+      for (const [to, reason] of [
+        ['REJECTED', null],
+        ['REJECTED', ' '],
+        ['REJECTED', 'a'.repeat(501)],
+        ['APPROVED', 'Not needed'],
+        ['SUSPENDED', 'Too early'],
+        ['WAITING', null],
+      ] as const) {
+        expectError(await admin.decide(expert.id, to, reason), 422, 'INVALID_INPUT');
+      }
+      expect(await admin.read(expert.id)).toMatchObject({ status: 'WAITING', decisions: [] });
+      const insert = `INSERT INTO app.expert_decisions
+        (expert_id, admin_id, status_before, status_after, reason) VALUES ($1, $2, $3, $4, $5)`;
+      for (const wrong of [
+        [expert.id, expert.id, 'WAITING', 'APPROVED', null],
+        [expert.id, admin.id, 'WAITING', 'REJECTED', null],
+        [expert.id, admin.id, 'REJECTED', 'APPROVED', null],
+      ]) {
+        await expect(query(insert, wrong)).rejects.toMatchObject({ code: '23514' });
+      }
+    });
+
+    it('lists who waits the longest first, then the latest decisions', async () => {
+      await query('UPDATE app.profiles SET expert_status = NULL');
+      const admin = await person('Nadia', true);
+      const people = [await person('First'), await person('Second'), await person('Third')];
+      const late = await person('Late');
+      for (const { apply } of [...people, late]) await apply();
+      await admin.decide(people[0].id, 'APPROVED');
+      await admin.decide(people[1].id, 'REJECTED', 'No');
+      const reply = await admin.call('get', 'admin/applications').expect(200);
+      expect(reply.headers['cache-control']).toBe('no-store');
+      const { applicants } = applicantListSchema.parse(reply.body);
+      expect(applicants.map(({ name, status }) => [name, status])).toEqual([
+        ['Third', 'WAITING'],
+        ['Late', 'WAITING'],
+        ['Second', 'REJECTED'],
+        ['First', 'APPROVED'],
+      ]);
+      expect(applicants[0].lastDecision).toBeNull();
+      expect(applicants[2].lastDecision?.by).toBe('Nadia');
     });
   });
 

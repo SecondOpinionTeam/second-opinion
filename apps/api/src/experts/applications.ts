@@ -27,6 +27,7 @@ export const applicationRows = new EntitySchema<ApplicationRow>({
     earnsFromShop: { name: 'earns_from_shop', type: 'boolean', nullable: true },
     shopDetails: { name: 'shop_details', type: 'text', nullable: true },
     hours: { type: 'text', array: true },
+    phone: { type: 'text', nullable: true },
     termsAcceptedAt: { name: 'terms_accepted_at', type: 'timestamptz', nullable: true },
     sentAt: { name: 'sent_at', type: 'timestamptz', nullable: true },
     feedback: { type: 'text', nullable: true },
@@ -34,18 +35,30 @@ export const applicationRows = new EntitySchema<ApplicationRow>({
   },
 });
 
+export const answersOf = (row: ApplicationRow): ApplicationDraft => ({
+  experience: row.experience,
+  skills: row.skills,
+  earnsFromShop: row.earnsFromShop,
+  shopDetails: row.shopDetails,
+  hours: row.hours,
+  phone: row.phone,
+});
+
+const noAnswers: ApplicationDraft = {
+  experience: null,
+  skills: null,
+  earnsFromShop: null,
+  shopDetails: null,
+  hours: [],
+  phone: null,
+};
+
 function applicationOf(status: ExpertStatus | null, row: ApplicationRow | null): MyApplication {
   return myApplicationSchema.parse({
     status,
     feedback: status === 'REJECTED' ? (row?.feedback ?? null) : null,
     sentAt: row?.sentAt?.toISOString() ?? null,
-    answers: {
-      experience: row?.experience ?? null,
-      skills: row?.skills ?? null,
-      earnsFromShop: row?.earnsFromShop ?? null,
-      shopDetails: row?.shopDetails ?? null,
-      hours: row?.hours ?? [],
-    },
+    answers: row ? answersOf(row) : noAnswers,
   });
 }
 

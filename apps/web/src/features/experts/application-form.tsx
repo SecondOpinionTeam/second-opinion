@@ -1,4 +1,4 @@
-import type { Experience, Hour, MyApplication } from '@second-opinion/contracts/experts';
+import type { MyApplication } from '@second-opinion/contracts/experts';
 import { BackButton } from '@second-opinion/ui/back-button';
 import {
   Checkbox,
@@ -20,21 +20,13 @@ import {
   applicationFrom,
   draftFrom,
   draftProblems,
+  experienceNames,
+  hourNames,
   problemsIn,
 } from './answers';
 import { readApplication, saveDraft, sendApplication } from './applications';
 
-const experiences: Record<Experience, string> = {
-  UNDER_1: 'Under 1',
-  FROM_1_TO_3: '1 to 3',
-  FROM_4: '4 or more',
-};
 const yesOrNo = { NO: 'No', YES: 'Yes' };
-const times: Record<Hour, string> = {
-  MORNINGS: 'Mornings',
-  AFTERNOONS: 'Afternoons',
-  EVENINGS: 'Evenings',
-};
 
 export function ApplicationForm({
   application,
@@ -111,7 +103,7 @@ export function ApplicationForm({
           <div>
             <Choices
               label="Years of experience with laptops"
-              options={experiences}
+              options={experienceNames}
               value={answers.experience}
               error={errors.experience}
               onChoose={(experience) => change('experience', experience)}
@@ -125,6 +117,17 @@ export function ApplicationForm({
               maxLength={1000}
               required
               className="h-28 lg:h-35"
+            />
+            <Field
+              label="WhatsApp number, so we can reach you"
+              type="tel"
+              placeholder="0300 1234567"
+              value={answers.phone}
+              error={errors.phone}
+              onChange={(event) => change('phone', event.target.value)}
+              autoComplete="tel"
+              maxLength={30}
+              required
             />
           </div>
           <div>
@@ -151,7 +154,7 @@ export function ApplicationForm({
             )}
             <ManyChoices
               label="When can you take calls? Choose all that fit."
-              options={times}
+              options={hourNames}
               values={answers.hours}
               error={errors.hours}
               onChoose={(hour) =>
