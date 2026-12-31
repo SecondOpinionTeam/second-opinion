@@ -97,12 +97,15 @@ for (const width of [320, 390, 768, 1360]) {
     // Each link opens a page that says the feature isn't open yet, and leads back home.
     const ask = ['Ask an expert', 'Questions aren’t open yet'];
     const apply = ['Become an expert', 'Expert applications aren’t open yet'];
-    const signIn = ['Sign in', 'Sign-in isn’t open yet'];
-    const links = width >= 1024 ? [apply, signIn, ask] : [signIn, ask, apply];
-    await expect(page.getByRole('link')).toHaveText(links.map(([label]) => label));
-    for (const [index, [label, title]] of links.entries()) {
+    const links = width >= 1024 ? [apply, ask] : [ask, apply];
+    const signIn = page.getByRole('link', { name: 'Sign in' });
+    const order = ['Sign in', 'Ask an expert', 'Become an expert'];
+    if (width >= 1024) order.unshift(order.pop() as string);
+    await expect(page.getByRole('link')).toHaveText(order);
+    for (const [label, title] of links) {
       await page.goto('/');
-      for (let press = 0; press <= index; press++) await page.keyboard.press('Tab');
+      await expect(signIn).toBeVisible();
+      for (let press = 0; press <= order.indexOf(label); press++) await page.keyboard.press('Tab');
       await expect(page.getByRole('link', { name: label })).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();

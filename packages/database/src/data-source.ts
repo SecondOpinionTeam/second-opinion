@@ -1,8 +1,8 @@
 import 'reflect-metadata';
-import { DataSource, type MigrationInterface } from 'typeorm';
+import { DataSource, EntitySchema, LessThan, type MigrationInterface } from 'typeorm';
 
-// Import DataSource from here, so every package shares the same copy of TypeORM.
-export { DataSource };
+// Import these from here, so every package shares the same copy of TypeORM.
+export { DataSource, EntitySchema, LessThan };
 
 export const appSchema = 'app';
 export const historySchema = 'app_migrations';
@@ -18,9 +18,12 @@ const shared = {
 } as const;
 
 // The runtime never loads migration files or falls back to the migration credential.
-export function applicationSource(url = process.env.DATABASE_URL): DataSource {
+export function applicationSource(
+  url = process.env.DATABASE_URL,
+  entities: EntitySchema[] = [],
+): DataSource {
   if (!url?.trim()) throw new Error('DATABASE_URL is required for application access');
-  return new DataSource({ ...shared, url, schema: appSchema });
+  return new DataSource({ ...shared, url, schema: appSchema, entities });
 }
 
 // A separate, private history survives the reversal of the first app migration.

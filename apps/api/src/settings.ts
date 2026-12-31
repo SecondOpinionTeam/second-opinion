@@ -2,6 +2,11 @@ import { z } from 'zod';
 
 const settingsSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  SUPABASE_INTERNAL_URL: z.url({ protocol: /^https?$/ }),
+  // Not a secret. The website uses the same one.
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
+  // Scrambles the emails we count codes for.
+  CODE_LIMIT_SECRET: z.string().min(32),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
 });
 

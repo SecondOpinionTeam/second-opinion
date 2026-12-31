@@ -1,9 +1,9 @@
 import { type DynamicModule, Global, Module, type OnApplicationShutdown } from '@nestjs/common';
-import { applicationSource, DataSource } from '@second-opinion/database';
+import { applicationSource, DataSource, type EntitySchema } from '@second-opinion/database';
 
-async function connect(url: string): Promise<DataSource> {
+async function connect(url: string, entities: EntitySchema[]): Promise<DataSource> {
   try {
-    return await applicationSource(url).initialize();
+    return await applicationSource(url, entities).initialize();
   } catch (cause) {
     throw new Error('Could not connect to the database. Check it and DATABASE_URL.', { cause });
   }
@@ -15,10 +15,10 @@ async function connect(url: string): Promise<DataSource> {
 export class DatabaseModule implements OnApplicationShutdown {
   constructor(private readonly database: DataSource) {}
 
-  static register(url: string): DynamicModule {
+  static register(url: string, entities: EntitySchema[]): DynamicModule {
     return {
       module: DatabaseModule,
-      providers: [{ provide: DataSource, useFactory: () => connect(url) }],
+      providers: [{ provide: DataSource, useFactory: () => connect(url, entities) }],
       exports: [DataSource],
     };
   }

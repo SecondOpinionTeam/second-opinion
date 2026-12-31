@@ -22,6 +22,25 @@ enabled = true
 site_url = "http://localhost:3000"
 additional_redirect_urls = ["http://localhost:3000/**"]
 
+[auth.email]
+# Prove that an address is yours before the account works. Without this, someone could take an
+# address first by signing up with a password. The online project must have this on too.
+enable_confirmations = true
+# How long a code works, in seconds. The sign-in page and the email say 10 minutes.
+otp_expiry = 600
+# How long to wait before another email goes to the same person. The backend also allows only
+# three codes an hour.
+max_frequency = "1m"
+
+# People sign in with a code, not a link. New people get the first email, the others the second.
+[auth.email.template.confirmation]
+subject = "{{ .Token }} is your Second Opinion code"
+content_path = "./supabase/templates/code.html"
+
+[auth.email.template.magic_link]
+subject = "{{ .Token }} is your Second Opinion code"
+content_path = "./supabase/templates/code.html"
+
 # The fake inbox. Emails are caught here and never really sent.
 [local_smtp]
 enabled = true

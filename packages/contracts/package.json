@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./auth": "./src/auth/index.ts",
     "./consultations": "./src/consultations/index.ts",
     "./errors": "./src/errors/index.ts"
   },
