@@ -1,0 +1,58 @@
+/* The app's shared look. Change colours, text sizes and buttons here, not on each screen. */
+
+@theme {
+  /* Only these colours exist, so screens can't drift from the design. */
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ink: #14201b;
+  --color-green: #0b5d4a;
+  --color-green-dark: #083f33;
+  --color-green-light: #a9d3c1;
+  --color-mint: #e4f1eb;
+  --color-soft: #f3f7f5;
+  --color-line: #cbd7d1;
+  --color-edge: #62726b;
+  --color-amber: #7a3600;
+  --color-amber-light: #fdebdd;
+  --color-red: #a3281e;
+
+  --text-*: initial;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.25rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-heading: 1.125rem;
+  --text-heading--line-height: 1.5rem;
+  --text-title: 1.625rem;
+  --text-title--line-height: 2rem;
+  --text-title--letter-spacing: -0.3px;
+  --text-display: 2.75rem;
+  --text-display--line-height: 3.25rem;
+  --text-display--letter-spacing: -0.8px;
+}
+
+/* The website loads the font and names it --font-onest. */
+@theme inline {
+  --font-sans: var(--font-onest), system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-white font-sans text-body font-medium text-ink;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
+
+/* The one main action on a screen. Works on links and buttons. */
+@utility main-button {
+  @apply flex min-h-13 w-full cursor-pointer items-center justify-center rounded-2xl bg-green px-5 text-center font-semibold text-white hover:bg-green-dark;
+}
+
+/* Every other action. Tall enough to tap easily. */
+@utility text-link {
+  @apply inline-flex min-h-11 cursor-pointer items-center font-semibold text-green underline underline-offset-3 hover:text-green-dark;
+}

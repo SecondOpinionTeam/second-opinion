@@ -79,7 +79,7 @@ docker compose exec workspace pnpm dev
 | Backend              | <http://localhost:4000>        |
 | Backend health check | <http://localhost:4000/health> |
 
-The price on the home page comes from the backend, so seeing it means both are working together.
+"Free." on the home page appears only after the backend confirms the price, so seeing it means both are working together.
 
 Press `Ctrl+C` to stop the apps. To stop the container:
 
@@ -99,6 +99,10 @@ browser -> website -> /v1/... -> backend -> database
 - **Errors.** Every failed request returns `status`, `code` and `requestId`, defined in `packages/contracts/src/errors`. For a more precise code, throw `new ConflictException({ code: 'OFFER_TAKEN' })`. Unexpected failures are logged with the same `requestId`.
 - **Limit.** Each network address may send 100 requests a minute. After that it gets 429, and `Retry-After` says how many seconds to wait.
 - **Database.** A feature asks for `DataSource` from `@second-opinion/database` in its constructor.
+
+## Shared look
+
+Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button` or `text-link`. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`.
 
 ## Database and accounts
 
