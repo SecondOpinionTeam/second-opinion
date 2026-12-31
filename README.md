@@ -140,6 +140,28 @@ People type their email and get a 6-digit code. There is no password. Locally, t
 - The email's text is in [supabase/templates/code.html](supabase/templates/code.html).
 - The online Supabase project needs the same email settings as [supabase/config.toml](supabase/config.toml), including `enable_confirmations` and `max_frequency`.
 
+## Who may do what
+
+Everyone who signs up is a shopper. `app.profiles` also says whether someone is an admin, and an expert's status: `WAITING`, `APPROVED`, `REJECTED` or `SUSPENDED`. It is empty for people who never applied.
+
+- Put `@OnlyFor('ADMIN')` or `@OnlyFor('APPROVED_EXPERT')` above a backend route or a whole controller. Everyone else gets 403 `FORBIDDEN`. Without it, every signed-in person may use the route.
+- The backend looks the role up on every request, so taking it away works at once.
+- `GET /v1/me` includes the role, so pages know what to show. Nobody can change their own.
+
+**Make someone an admin.** They must have an account first. Use `remove` instead of `add` to undo it. This is for local Supabase:
+
+```sh
+docker compose exec -e MIGRATION_DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:54322/postgres workspace pnpm admin add you@example.com
+```
+
+**Add test people to local Supabase,** one for each role. You can repeat it to put everyone back in their own role:
+
+```sh
+docker compose exec workspace pnpm db:people
+```
+
+It adds `shopper@`, `waiting@`, `expert@` and `admin@example.test`. Sign in as them the normal way, with the code from <http://localhost:54324>. There is no shortcut around the sign-in, so none can end up in the real app.
+
 ## Shared look
 
 Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button` or `text-link`. Use `Field` for a box to type in, `TextArea` for longer text, `Choices` to pick one of a few options and `Checkbox` for a box to tick. They all show a red star when required, and their own error. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`; in a form, use `SubmitButton`. The animations, such as `animate-appear`, are in the same file. They take 0.2 seconds and switch off for people who turned movement off on their device.

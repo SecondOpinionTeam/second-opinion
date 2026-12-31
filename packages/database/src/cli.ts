@@ -1,7 +1,23 @@
 import { seed } from '../seeds/index.ts';
-import { migrationSource } from './data-source.ts';
+import { type DataSource, migrationSource } from './data-source.ts';
 import { createMigration, loadMigrations, migrate, migrationStatus } from './migrations.ts';
+import {
+  addTestPeople,
+  createLocalAccount,
+  localDatabase,
+  setAdmin,
+  testPeople,
+} from './people.ts';
 import { validateRollbackTarget } from './targets.ts';
+
+async function withDatabase(url: string | undefined, action: (db: DataSource) => Promise<void>) {
+  const db = await migrationSource(url, []).initialize();
+  try {
+    await action(db);
+  } finally {
+    await db.destroy();
+  }
+}
 
 async function run([command, ...args]: string[]) {
   if (command === 'create' && args.length === 1) {
@@ -13,8 +29,25 @@ async function run([command, ...args]: string[]) {
     console.log('Seeded synthetic shopper in fixtures.shoppers');
     return;
   }
+  if (command === 'admin' && args.length === 2 && (args[0] === 'add' || args[0] === 'remove')) {
+    const [change, email] = args;
+    const url = process.env.MIGRATION_DATABASE_URL;
+    await withDatabase(url, (db) => setAdmin(db, email, change === 'add'));
+    console.log(`${email} is ${change === 'add' ? 'now' : 'no longer'} an admin`);
+    return;
+  }
+  if (command === 'people' && !args.length) {
+    await withDatabase(localDatabase, (db) => addTestPeople(db, createLocalAccount));
+    for (const { email, name } of testPeople) console.log(`${name}: ${email}`);
+    console.log(
+      'Sign in with the code from http://localhost:54324. New people wait a minute first.',
+    );
+    return;
+  }
   if (args.length || (command !== 'status' && command !== 'up' && command !== 'down')) {
-    throw new Error('Expected create <PascalCaseName>, status, up, down or seed');
+    throw new Error(
+      'Expected create <PascalCaseName>, status, up, down, seed, people or admin add|remove <email>',
+    );
   }
 
   const url = process.env.MIGRATION_DATABASE_URL;

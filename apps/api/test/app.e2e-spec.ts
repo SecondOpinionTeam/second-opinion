@@ -12,6 +12,7 @@ import { DataSource } from '@second-opinion/database';
 import request from 'supertest';
 import { z } from 'zod';
 import { appModule, requestsPerMinute } from '../src/app.module.js';
+import { OnlyFor } from '../src/auth/role.guard.js';
 import { Public } from '../src/auth/signed-in.guard.js';
 import { configure } from '../src/configure.js';
 import { startAccounts } from './accounts.js';
@@ -53,7 +54,27 @@ class UnmarkedController {
   }
 }
 
+@Controller('for-admins')
+@OnlyFor('ADMIN')
+class AdminController {
+  @Get()
+  read() {
+    return 'admins';
+  }
+}
+
+@Controller('for-experts')
+class ExpertController {
+  @Get()
+  @OnlyFor('APPROVED_EXPERT')
+  read() {
+    return 'experts';
+  }
+}
+
 const database = 'api_test';
+// What a profile says about someone who is only a shopper.
+const shopperRole = { isAdmin: false, expertStatus: null };
 
 describe('backend', () => {
   let app: NestExpressApplication;
@@ -80,7 +101,7 @@ describe('backend', () => {
     };
     const module = await Test.createTestingModule({
       imports: [appModule(settings)],
-      controllers: [ExampleController, UnmarkedController],
+      controllers: [ExampleController, UnmarkedController, AdminController, ExpertController],
     }).compile();
     app = module.createNestApplication<NestExpressApplication>({ logger: false });
     configure(app);
@@ -192,7 +213,7 @@ describe('backend', () => {
       );
       for (const reply of replies) {
         expect(reply.status).toBe(200);
-        expect(reply.body).toEqual({ id: first.id, name: null });
+        expect(reply.body).toEqual({ id: first.id, name: null, ...shopperRole });
       }
       const rows = await app
         .get(DataSource)
@@ -203,13 +224,17 @@ describe('backend', () => {
     it('needs a new person to accept the terms, and remembers when they did', async () => {
       const { id, token } = accounts.signIn('new@example.test');
       expectError(await rename(token, { name: 'Sana' }), 422, 'TERMS_NOT_ACCEPTED');
-      await me(token).expect(200, { id, name: null });
+      await me(token).expect(200, { id, name: null, ...shopperRole });
 
       const accepted = () =>
         app
           .get(DataSource)
           .query('SELECT terms_accepted_at AS at FROM app.profiles WHERE id = $1', [id]);
-      await rename(token, { name: 'Sana', acceptsTerms: true }).expect(200, { id, name: 'Sana' });
+      await rename(token, { name: 'Sana', acceptsTerms: true }).expect(200, {
+        id,
+        name: 'Sana',
+        ...shopperRole,
+      });
       const first = await accepted();
       expect(first[0].at).toBeInstanceOf(Date);
       // Changing the name later keeps the first date.
@@ -344,14 +369,66 @@ describe('backend', () => {
       await rename(ayesha.token, { name: ' Ayesha ', acceptsTerms: true }).expect(200, {
         id: ayesha.id,
         name: 'Ayesha',
+        ...shopperRole,
       });
       await rename(bilal.token, { name: 'Bilal', acceptsTerms: true }).expect(200);
-      await me(ayesha.token).expect(200, { id: ayesha.id, name: 'Ayesha' });
+      await me(ayesha.token).expect(200, { id: ayesha.id, name: 'Ayesha', ...shopperRole });
 
       for (const bad of [{ name: 'Al' }, { name: 'x'.repeat(61) }, { name: 'Ali', id: bilal.id }]) {
         expectError(await rename(ayesha.token, bad), 422, 'INVALID_INPUT');
       }
-      await me(bilal.token).expect(200, { id: bilal.id, name: 'Bilal' });
+      await me(bilal.token).expect(200, { id: bilal.id, name: 'Bilal', ...shopperRole });
+    });
+  });
+
+  describe('roles', () => {
+    async function person(email: string) {
+      const { id, token } = accounts.signIn(email);
+      const send = (method: 'get' | 'patch', path: string) =>
+        server()[method](`/v1/${path}`).set('Authorization', `Bearer ${token}`);
+      await send('patch', 'me').send({ name: 'Ayesha', acceptsTerms: true }).expect(200);
+      return {
+        read: (path: string) => send('get', path),
+        change: (body: object) => send('patch', 'me').send(body),
+        // As the admin command and the approval of experts do it.
+        become: (set: string) =>
+          app.get(DataSource).query(`UPDATE app.profiles SET ${set} WHERE id = $1`, [id]),
+      };
+    }
+
+    it('keeps admin routes for admins', async () => {
+      expectError(await server().get('/v1/for-admins'), 401, 'UNAUTHENTICATED');
+      const { read, become } = await person('future-admin@example.test');
+      expectError(await read('for-admins'), 403, 'FORBIDDEN');
+      await become("expert_status = 'APPROVED'");
+      expectError(await read('for-admins'), 403, 'FORBIDDEN');
+      await become('is_admin = true');
+      await read('for-admins').expect(200);
+      expect((await read('me')).body).toMatchObject({ isAdmin: true, expertStatus: 'APPROVED' });
+      // The same sign-in loses it straight away.
+      await become('is_admin = false');
+      expectError(await read('for-admins'), 403, 'FORBIDDEN');
+    });
+
+    it('keeps expert routes for approved experts, not even for admins', async () => {
+      const { read, become } = await person('future-expert@example.test');
+      expectError(await read('for-experts'), 403, 'FORBIDDEN');
+      await become("expert_status = 'APPROVED'");
+      await read('for-experts').expect(200);
+      for (const status of ['WAITING', 'REJECTED', 'SUSPENDED']) {
+        await become(`expert_status = '${status}', is_admin = true`);
+        expectError(await read('for-experts'), 403, 'FORBIDDEN');
+      }
+      await expect(become("expert_status = 'BOSS'")).rejects.toMatchObject({ code: '23514' });
+    });
+
+    it('lets nobody change their own role', async () => {
+      const { read, change } = await person('climber@example.test');
+      for (const role of [{ isAdmin: true }, { expertStatus: 'APPROVED' }, { is_admin: true }]) {
+        expectError(await change({ name: 'Climber', ...role }), 422, 'INVALID_INPUT');
+      }
+      expect((await read('me')).body).toMatchObject({ name: 'Ayesha', ...shopperRole });
+      expectError(await read('for-admins'), 403, 'FORBIDDEN');
     });
   });
 
