@@ -1,5 +1,6 @@
 import type { Applicant } from '@second-opinion/contracts/experts/admin';
 import { BackButton } from '@second-opinion/ui/back-button';
+import { Bone, Skeleton } from '@second-opinion/ui/skeleton';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { BackendError } from '../../lib/backend';
@@ -40,7 +41,7 @@ export function ApplicantDetails({ id, onDecided }: { id: string; onDecided: () 
       <div className="mb-2 lg:hidden">
         <BackButton onClick={() => router.push('/admin/applications')} />
       </div>
-      {!applicant && !problem && <p role="status">One moment…</p>}
+      {!applicant && !problem && <DetailsSkeleton />}
       {problem === 'missing' && <p role="alert">There is no such application.</p>}
       {problem === 'failed' && (
         <>
@@ -68,6 +69,22 @@ export function ApplicantDetails({ id, onDecided }: { id: string; onDecided: () 
         </div>
       )}
     </section>
+  );
+}
+
+export function DetailsSkeleton() {
+  return (
+    <Skeleton className="lg:max-w-170">
+      <Bone className="h-8 w-48" />
+      <Bone className="mt-1.5 h-5 w-56" />
+      <Bone className="mt-4.5 mb-5 h-5 w-72" />
+      {['w-24', 'w-40', 'w-64', 'w-44'].map((width) => (
+        <div key={width} className="border-b border-line py-3 lg:flex lg:gap-4 lg:py-4">
+          <Bone className="h-5 w-36 lg:mr-8 lg:h-6" />
+          <Bone className={`h-6 max-lg:mt-1 ${width}`} />
+        </div>
+      ))}
+    </Skeleton>
   );
 }
 

@@ -190,7 +190,7 @@ The page is `/apply`, and its code is in `apps/web/src/features/experts`. It sho
 
 ## Shared look
 
-Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button`, `second-button` or `text-link`. Use `Field` for a box to type in, `TextArea` for longer text, `Choices` to pick one of a few options, `ManyChoices` to pick any number and `Checkbox` for a box to tick. They all show a red star when required, and their own error. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`; in a form, use `SubmitButton`. The animations, such as `animate-appear`, are in the same file. They take 0.2 seconds and switch off for people who turned movement off on their device.
+Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button`, `second-button` or `text-link`. Use `Field` for a box to type in, `TextArea` for longer text, `Choices` to pick one of a few options, `ManyChoices` to pick any number and `Checkbox` for a box to tick. They all show a red star when required, and their own error. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`; in a form, use `SubmitButton`. While a page or list loads, show its shape in grey with `Skeleton` and `Bone`. While a button works, `SubmitButton` and `TextButton` show a spinner. The animations, such as `animate-appear`, are in the same file. They take 0.2 seconds and switch off for people who turned movement off on their device.
 
 ## Database and accounts
 

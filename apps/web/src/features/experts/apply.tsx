@@ -3,6 +3,7 @@
 import type { MyApplication } from '@second-opinion/contracts/experts';
 import { BackButton } from '@second-opinion/ui/back-button';
 import { Header } from '@second-opinion/ui/header';
+import { FormSkeleton } from '@second-opinion/ui/skeleton';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -19,7 +20,7 @@ export function Apply() {
   return (
     <div className="flex min-h-dvh flex-col">
       <Header />
-      {session === 'loading' && <Moment />}
+      {session === 'loading' && <FormSkeleton />}
       {session === null && <Welcome />}
       {session !== 'loading' && session && <MyPage key={`${visit} ${session.user.id}`} />}
     </div>
@@ -27,14 +28,6 @@ export function Apply() {
 }
 
 const page = 'mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-10 pb-7 lg:pt-20';
-
-function Moment() {
-  return (
-    <p role="status" className={page}>
-      One moment…
-    </p>
-  );
-}
 
 // For people who are signed out, or never finished signing up. The draft has to belong to someone.
 function Welcome() {
@@ -62,7 +55,7 @@ function Welcome() {
 function Approved() {
   const router = useRouter();
   useEffect(() => router.replace('/expert'), [router]);
-  return <Moment />;
+  return <FormSkeleton />;
 }
 
 type State = MyApplication | 'loading' | 'failed' | 'no-profile';
@@ -84,7 +77,7 @@ function MyPage() {
     load();
   }, [load]);
 
-  if (state === 'loading') return <Moment />;
+  if (state === 'loading') return <FormSkeleton />;
   if (state === 'no-profile') return <Welcome />;
   if (state === 'failed') {
     return (

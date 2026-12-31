@@ -9,6 +9,7 @@ import {
   TextArea,
 } from '@second-opinion/ui/field';
 import { SubmitButton } from '@second-opinion/ui/submit-button';
+import { TextButton } from '@second-opinion/ui/text-button';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
@@ -39,7 +40,9 @@ export function ApplicationForm({
   const [answers, setAnswers] = useState(() => answersFrom(application.answers));
   const [agreed, setAgreed] = useState(false);
   const [saved, setSaved] = useState(false);
-  const { form, busy, errors, run, clear } = useForm<keyof Answers | 'terms' | 'form'>();
+  const { form, mainBusy, otherBusy, errors, run, clear } = useForm<
+    keyof Answers | 'terms' | 'form'
+  >();
   const isRejected = application.status === 'REJECTED';
 
   function change<Name extends keyof Answers>(name: Name, to: Answers[Name]) {
@@ -69,12 +72,12 @@ export function ApplicationForm({
 
   function save() {
     setSaved(false);
-    run(draftProblems(answers), 'form', () =>
+    const saving = () =>
       orShowSent(async () => {
         await saveDraft(draftFrom(answers));
         setSaved(true);
-      }),
-    );
+      });
+    run(draftProblems(answers), 'form', saving, 'other');
   }
 
   return (
@@ -196,10 +199,12 @@ export function ApplicationForm({
             </p>
           </div>
           <div className="mt-3 flex flex-col items-center gap-2 lg:mt-0 lg:w-70">
-            <SubmitButton busy={busy}>Send application</SubmitButton>
-            <button type="button" className="text-link" disabled={busy} onClick={save}>
+            <SubmitButton busy={mainBusy} disabled={otherBusy}>
+              Send application
+            </SubmitButton>
+            <TextButton busy={otherBusy} disabled={mainBusy} onClick={save}>
               Save and finish later
-            </button>
+            </TextButton>
           </div>
         </div>
       </form>

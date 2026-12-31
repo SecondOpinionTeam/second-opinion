@@ -37,7 +37,19 @@ test('saves a draft, finishes it later and sends it', async ({ page }) => {
   await startApplying(page, 'Bilal');
   // Even an unfinished one can be saved.
   await skills(page).fill('Used ThinkPads');
+  // Only the button that was pressed shows that it is working.
+  let release = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/v1/me/application', async (route) => {
+    await waiting;
+    await route.continue();
+  });
   await button(page, 'Save and finish later').click();
+  await expect(button(page, 'Save and finish later')).toHaveAttribute('aria-busy', 'true');
+  await expect(button(page, 'Send application')).toBeDisabled();
+  release();
   await expect(page.getByText('Saved. You can close this page')).toBeVisible();
   await page.reload();
   await expect(skills(page)).toHaveValue('Used ThinkPads');

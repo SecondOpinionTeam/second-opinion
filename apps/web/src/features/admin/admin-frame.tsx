@@ -1,5 +1,7 @@
 import { ErrorText } from '@second-opinion/ui/field';
 import { Header, Logo } from '@second-opinion/ui/header';
+import { Bone, Skeleton } from '@second-opinion/ui/skeleton';
+import { TextButton } from '@second-opinion/ui/text-button';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
 import { readProfile } from '../auth/profile';
@@ -9,14 +11,14 @@ import { MenuIcon, PeopleIcon } from './icons';
 // Around every admin page: a menu at the side on a laptop, and behind a button on a phone.
 export function AdminFrame({ waiting, children }: { waiting: number; children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [name, setName] = useState('');
+  const [name, setName] = useState<string | null>(null);
   const { signOut, busy, error } = useSignOut();
 
   useEffect(() => {
     // Only for show, so the menu works without it.
     readProfile()
       .then((profile) => setName(profile.name ?? ''))
-      .catch(() => {});
+      .catch(() => setName(''));
   }, []);
 
   const pages = (
@@ -41,13 +43,18 @@ export function AdminFrame({ waiting, children }: { waiting: number; children: R
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0 wrap-anywhere">
           {name && <p className="font-semibold">{name}</p>}
+          {name === null && (
+            <Skeleton text="Loading your name…">
+              <Bone className="my-0.5 h-5 w-24" />
+            </Skeleton>
+          )}
           <Link href="/account" className="text-link text-small">
             Account
           </Link>
         </div>
-        <button type="button" className="text-link text-small" disabled={busy} onClick={signOut}>
+        <TextButton busy={busy} onClick={signOut} className="shrink-0 text-small">
           Sign out
-        </button>
+        </TextButton>
       </div>
       <ErrorText>{error}</ErrorText>
     </div>

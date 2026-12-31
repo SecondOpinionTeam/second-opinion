@@ -25,7 +25,7 @@ function explain(error: unknown): string | undefined {
 export function useForm<FieldName extends string>() {
   type Errors = Partial<Record<FieldName | 'form', string>>;
   const form = useRef<HTMLFormElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [pressed, setPressed] = useState<'main' | 'other' | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [failures, setFailures] = useState(0);
 
@@ -39,11 +39,17 @@ export function useForm<FieldName extends string>() {
     setFailures((count) => count + 1);
   }
 
-  // Checks first, then acts. If the action fails for a known reason, "about" is where it shows.
-  async function run(checks: Errors, about: FieldName, action: () => Promise<void>) {
-    if (busy) return;
+  // Checks first, then acts. If the action fails for a known reason, "about" is where it shows. Say
+  // 'other' for an action that isn't the form's main one, so the right button shows that it works.
+  async function run(
+    checks: Errors,
+    about: FieldName,
+    action: () => Promise<void>,
+    button: 'main' | 'other' = 'main',
+  ) {
+    if (pressed) return;
     if (Object.values(checks).some(Boolean)) return fail(checks);
-    setBusy(true);
+    setPressed(button);
     setErrors({});
     try {
       await action();
@@ -55,10 +61,19 @@ export function useForm<FieldName extends string>() {
           : { form: 'Something went wrong. Check your connection and try again.' }) as Errors,
       );
     } finally {
-      setBusy(false);
+      setPressed(null);
     }
   }
 
   const clear = (field: FieldName) => setErrors((now) => ({ ...now, [field]: undefined }));
-  return { form, busy, errors, run, clear, clearAll: () => setErrors({}) };
+  return {
+    form,
+    busy: pressed !== null,
+    mainBusy: pressed === 'main',
+    otherBusy: pressed === 'other',
+    errors,
+    run,
+    clear,
+    clearAll: () => setErrors({}),
+  };
 }

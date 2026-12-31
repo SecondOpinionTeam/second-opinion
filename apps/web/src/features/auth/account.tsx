@@ -3,7 +3,9 @@
 import { BackButton } from '@second-opinion/ui/back-button';
 import { ErrorText, Field } from '@second-opinion/ui/field';
 import { Header } from '@second-opinion/ui/header';
+import { Bone, FieldBones, Skeleton } from '@second-opinion/ui/skeleton';
 import { SubmitButton } from '@second-opinion/ui/submit-button';
+import { TextButton } from '@second-opinion/ui/text-button';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
@@ -70,16 +72,25 @@ function Details() {
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-3 pb-7 lg:pt-12">
         <BackButton onClick={() => router.push(myHome())} />
         <h1 className="mt-2 text-title font-semibold">Your account</h1>
-        {session !== 'loading' && session && (
+        {session && (
           <dl className="mt-5">
             <dt className="text-small font-semibold">Email</dt>
-            <dd className="wrap-anywhere">{session.user.email}</dd>
+            <dd className="min-h-6 wrap-anywhere">
+              {session === 'loading' ? (
+                <Skeleton text="Loading your email…">
+                  <Bone className="h-6 w-52" />
+                </Skeleton>
+              ) : (
+                session.user.email
+              )}
+            </dd>
           </dl>
         )}
         {name === null && !failed && (
-          <p role="status" className="mt-5">
-            Loading your name…
-          </p>
+          <Skeleton text="Loading your name…">
+            <FieldBones />
+            <Bone shape="box" className="mt-5 h-13 w-full" />
+          </Skeleton>
         )}
         {failed && (
           <div className="mt-5">
@@ -131,14 +142,14 @@ function Details() {
             Expert applications
           </Link>
         )}
-        <button
-          type="button"
-          className="text-link mt-auto self-center lg:mt-5"
-          disabled={busy || leaving.busy}
+        <TextButton
+          busy={leaving.busy}
+          disabled={busy}
           onClick={signOut}
+          className="mt-auto self-center lg:mt-5"
         >
           Sign out
-        </button>
+        </TextButton>
       </main>
     </div>
   );

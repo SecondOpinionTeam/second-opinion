@@ -60,7 +60,7 @@ function Steps() {
   // When this email may have another code, if we had to refuse one.
   const [refusedUntil, setRefusedUntil] = useState(0);
   const minutesLeft = Math.ceil((useSecondsLeft(refusedUntil) ?? 0) / 60);
-  const { form, busy, errors, run, clear, clearAll } = useForm<
+  const { form, mainBusy, otherBusy, errors, run, clear, clearAll } = useForm<
     'name' | 'email' | 'terms' | 'code'
   >();
   const isNew = step === 'create' || step === 'name';
@@ -134,6 +134,14 @@ function Steps() {
     rememberCodeStep({ start: from, name, agreed, sent: now });
     setCode('');
     return 0;
+  }
+
+  async function sendAgain() {
+    const tryAgainAt = await sendCode(start);
+    // Another browser used up the codes, so the countdown starts again.
+    if (tryAgainAt) setSent((last) => ({ ...last, nextAt: tryAgainAt }));
+    else setResent(true);
+    form.current?.querySelector('input')?.focus();
   }
 
   async function checkCode() {
@@ -311,16 +319,9 @@ function Steps() {
                 />
                 <NewCode
                   allowedAt={sent.nextAt}
-                  disabled={busy}
-                  onSend={() =>
-                    run({}, 'code', async () => {
-                      const tryAgainAt = await sendCode(start);
-                      // Another browser used up the codes, so the countdown starts again.
-                      if (tryAgainAt) setSent((last) => ({ ...last, nextAt: tryAgainAt }));
-                      else setResent(true);
-                      form.current?.querySelector('input')?.focus();
-                    })
-                  }
+                  busy={otherBusy}
+                  disabled={mainBusy}
+                  onSend={() => run({}, 'code', sendAgain, 'other')}
                 />
                 {resent && (
                   <p role="status" className="animate-appear">
@@ -332,7 +333,7 @@ function Steps() {
 
             <ErrorText>{errors.form}</ErrorText>
             <div className="mt-auto flex flex-col items-center gap-2 pt-5 lg:mt-3">
-              <SubmitButton busy={busy} disabled={asksEmail && minutesLeft > 0}>
+              <SubmitButton busy={mainBusy} disabled={otherBusy || (asksEmail && minutesLeft > 0)}>
                 {buttons[step]}
               </SubmitButton>
               {step === 'sign-in' && (

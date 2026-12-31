@@ -34,6 +34,7 @@
   --animate-step-forward: step-forward 200ms ease-out;
   --animate-step-back: step-back 200ms ease-out;
   --animate-appear: appear 200ms ease-out;
+  --animate-appear-late: appear 200ms ease-out 200ms backwards;
   --animate-unfold: unfold 200ms ease-out;
 
   @keyframes step-forward {

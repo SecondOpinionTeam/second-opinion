@@ -17,8 +17,8 @@ export const statusNames: Record<ExpertStatus, string> = {
   SUSPENDED: 'Suspended',
 };
 
-const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' });
-const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const day = new Intl.DateTimeFormat('en-PK', { day: 'numeric', month: 'long' });
+const clock = new Intl.DateTimeFormat('en-PK', { hour: 'numeric', minute: '2-digit' });
 
 export function dayText(iso: string): string {
   const date = new Date(iso);

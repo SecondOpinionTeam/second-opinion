@@ -1,6 +1,7 @@
 'use client';
 
 import type { ApplicantSummary } from '@second-opinion/contracts/experts/admin';
+import { Bone, Skeleton } from '@second-opinion/ui/skeleton';
 import Link from 'next/link';
 import { notFound, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -9,7 +10,7 @@ import { useSession } from '../auth/accounts';
 import { forgetRole, readRole } from '../auth/role';
 import { useVisit } from '../auth/use-visit';
 import { AdminFrame } from './admin-frame';
-import { ApplicantDetails } from './applicant-details';
+import { ApplicantDetails, DetailsSkeleton } from './applicant-details';
 import { dayText, readApplicants, statusNames, timeText } from './applicants';
 import { ArrowIcon } from './icons';
 
@@ -59,8 +60,9 @@ function Page({ wasAdmin }: { wasAdmin: boolean }) {
   }, [load]);
 
   if (problem === 'no-admin') return <NoAdmin wasAdmin={wasAdmin} />;
-  if (!applicants) {
-    if (!problem) return null;
+  // Only someone who was an admin sees that something is loading here.
+  if (!applicants && !problem && !wasAdmin) return null;
+  if (!applicants && problem) {
     return (
       <main className="mx-auto w-full max-w-md px-6 pt-10">
         <p role="alert">Something went wrong. Check your connection and try again.</p>
@@ -71,8 +73,8 @@ function Page({ wasAdmin }: { wasAdmin: boolean }) {
     );
   }
 
-  const waiting = applicants.filter(({ status }) => status === 'WAITING');
-  const decided = applicants.filter(({ status }) => status !== 'WAITING');
+  const waiting = applicants?.filter(({ status }) => status === 'WAITING') ?? [];
+  const decided = applicants?.filter(({ status }) => status !== 'WAITING') ?? [];
   const shown = chosen ?? first;
   // A phone shows the list or one person. A laptop shows both.
   return (
@@ -87,18 +89,43 @@ function Page({ wasAdmin }: { wasAdmin: boolean }) {
               This list may be out of date. Load the page again.
             </p>
           )}
-          <People title="Waiting" people={waiting} shown={shown} />
+          {applicants ? (
+            <People title="Waiting" people={waiting} shown={shown} />
+          ) : (
+            <PeopleSkeleton />
+          )}
           {decided.length > 0 && <People title="Decided" people={decided} shown={shown} />}
         </div>
-        {shown && (
+        {(shown || !applicants) && (
           <div
             className={`w-full min-w-0 px-6 pt-4 pb-7 lg:block lg:flex-1 lg:px-8 lg:pt-11 xl:px-14 ${chosen ? '' : 'hidden'}`}
           >
-            <ApplicantDetails key={shown} id={shown} onDecided={load} />
+            {shown ? (
+              <ApplicantDetails key={shown} id={shown} onDecided={load} />
+            ) : (
+              <DetailsSkeleton />
+            )}
           </div>
         )}
       </main>
     </AdminFrame>
+  );
+}
+
+function PeopleSkeleton() {
+  return (
+    <Skeleton className="mt-6">
+      <Bone className="mx-6 mb-2 h-6 w-28" />
+      {['w-28', 'w-36', 'w-24'].map((width) => (
+        <div key={width} className="flex items-center gap-3 px-6 py-3.5">
+          <Bone shape="circle" className="size-11 shrink-0" />
+          <div>
+            <Bone className={`h-5 ${width}`} />
+            <Bone className="mt-1.5 h-4 w-20" />
+          </div>
+        </div>
+      ))}
+    </Skeleton>
   );
 }
 

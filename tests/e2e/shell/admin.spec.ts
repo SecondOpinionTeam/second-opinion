@@ -128,6 +128,21 @@ test('opens the first person on a laptop, and a menu on a phone', async ({ brows
   const name = details(page).getByRole('heading', { name: 'Longest Waiting' });
   await expect(name).toBeVisible();
   await expect(menu.getByText('Farah')).toBeVisible();
+  // On a slow connection, an admin sees the shape of the page instead of nothing.
+  let release = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/v1/admin/applications', async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(heading(page, 'Applications')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'One moment…' })).toHaveCount(2);
+  release();
+  await expect(name).toBeVisible();
+  await expect(page.getByText('One moment…')).toHaveCount(0);
   // Deciding must not jump to the next person.
   await button(page, 'Approve').click();
   await expect(details(page).getByText(/^Approved by Farah/)).toBeVisible();

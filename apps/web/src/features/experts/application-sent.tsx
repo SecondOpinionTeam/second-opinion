@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 
-const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' });
+const day = new Intl.DateTimeFormat('en-PK', { day: 'numeric', month: 'long' });
 
 export function ApplicationSent({ sentAt }: { sentAt: string | null }) {
   const heading = useRef<HTMLHeadingElement>(null);

@@ -2,6 +2,7 @@
 
 import type { Consultation } from '@second-opinion/contracts/consultations';
 import { Header } from '@second-opinion/ui/header';
+import { FormSkeleton } from '@second-opinion/ui/skeleton';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { accounts } from '../auth/accounts';
@@ -49,11 +50,7 @@ function Visit() {
   return (
     <div className="flex min-h-dvh flex-col">
       <Header />
-      {request === 'loading' && (
-        <p role="status" className="mx-auto w-full max-w-md px-6 pt-10 lg:pt-20">
-          One moment…
-        </p>
-      )}
+      {request === 'loading' && <FormSkeleton />}
       {request === null && <QuestionForm onSent={setRequest} />}
       {request !== null && request !== 'loading' && (
         <RequestSent request={request} onChange={setRequest} onAgain={() => setRequest(null)} />

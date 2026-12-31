@@ -1,6 +1,7 @@
 'use client';
 
 import { Header } from '@second-opinion/ui/header';
+import { Bone, Skeleton } from '@second-opinion/ui/skeleton';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -37,10 +38,21 @@ export function ExpertHome() {
         {session && session !== 'loading' ? (
           <Status key={`${visit} ${session.user.id}`} />
         ) : (
-          <p role="status">One moment…</p>
+          <StatusSkeleton />
         )}
       </main>
     </div>
+  );
+}
+
+function StatusSkeleton() {
+  return (
+    <Skeleton>
+      <Bone className="h-8 w-52" />
+      <Bone className="mt-2 h-6 w-full" />
+      <Bone className="mt-10 h-6 w-60" />
+      <Bone shape="box" className="mt-3 h-13 w-full" />
+    </Skeleton>
   );
 }
 
@@ -63,7 +75,7 @@ function Status() {
     load();
   }, [load]);
 
-  if (status === 'loading') return <p role="status">One moment…</p>;
+  if (status === 'loading') return <StatusSkeleton />;
   if (status === 'failed') {
     return (
       <>
