@@ -8,6 +8,7 @@ import {
   pilotOffer,
 } from '@second-opinion/contracts/consultations';
 import { requestErrorSchema } from '@second-opinion/contracts/errors';
+import { myApplicationSchema } from '@second-opinion/contracts/experts';
 import { DataSource } from '@second-opinion/database';
 import request from 'supertest';
 import { z } from 'zod';
@@ -429,6 +430,149 @@ describe('backend', () => {
       }
       expect((await read('me')).body).toMatchObject({ name: 'Ayesha', ...shopperRole });
       expectError(await read('for-admins'), 403, 'FORBIDDEN');
+    });
+  });
+
+  describe('expert applications', () => {
+    const empty = {
+      experience: null,
+      skills: null,
+      earnsFromShop: null,
+      shopDetails: null,
+      hours: [],
+    };
+    const answers = {
+      experience: 'FROM_4',
+      skills: 'Used ThinkPads.\nBattery faults.',
+      earnsFromShop: true,
+      shopDetails: 'Repairs at a shop in Hafeez Centre',
+      hours: ['MORNINGS', 'EVENINGS'],
+    };
+    const complete = { ...answers, acceptsTerms: true };
+    const query = (sql: string, values: unknown[]) => app.get(DataSource).query(sql, values);
+    let count = 0;
+
+    async function applicant() {
+      count += 1;
+      const { id, token } = accounts.signIn(`applicant-${count}@example.test`);
+      const call = (method: 'get' | 'put' | 'post' | 'patch', path = 'me/application') =>
+        server()[method](`/v1/${path}`).set('Authorization', `Bearer ${token}`);
+      await call('patch', 'me').send({ name: 'Bilal', acceptsTerms: true }).expect(200);
+      return {
+        id,
+        read: async () => myApplicationSchema.parse((await call('get').expect(200)).body),
+        save: (body: object) => call('put').send(body),
+        send: (body: object = complete) => call('post').send(body),
+        // As the approval of experts (#52) will do it.
+        decide: async (status: string, feedback: string | null = null) => {
+          await query('UPDATE app.profiles SET expert_status = $2 WHERE id = $1', [id, status]);
+          await query('UPDATE app.expert_applications SET feedback = $2 WHERE person_id = $1', [
+            id,
+            feedback,
+          ]);
+        },
+      };
+    }
+
+    it('keeps a draft until it is sent', async () => {
+      const { read, save, send } = await applicant();
+      const nothing = { status: null, feedback: null, sentAt: null };
+      expect(await read()).toEqual({ ...nothing, answers: empty });
+      const half = { ...empty, skills: 'Used ThinkPads' };
+      await save(half).expect(200);
+      expect(await read()).toEqual({ ...nothing, answers: half });
+      await save({ ...answers, hours: [] }).expect(200);
+      await send().expect(201);
+      const sent = await read();
+      expect(sent).toMatchObject({ status: 'WAITING', feedback: null, answers });
+      expect(sent.sentAt).not.toBeNull();
+    });
+
+    it('refuses to send anything incomplete', async () => {
+      const { read, send } = await applicant();
+      for (const wrong of [
+        { ...complete, earnsFromShop: null },
+        { ...complete, earnsFromShop: undefined },
+        { ...complete, shopDetails: null },
+        { ...complete, earnsFromShop: false },
+        { ...complete, acceptsTerms: false },
+        { ...complete, acceptsTerms: undefined },
+        { ...complete, skills: ' ' },
+        { ...complete, hours: [] },
+        { ...complete, hours: ['MORNINGS', 'MORNINGS'] },
+        { ...complete, experience: 'LOTS' },
+        { ...complete, status: 'APPROVED' },
+      ]) {
+        expectError(await send(wrong), 422, 'INVALID_INPUT');
+      }
+      expect(await read()).toMatchObject({ status: null, answers: empty });
+    });
+
+    it('can only be changed before it is sent or after it is rejected', async () => {
+      const { read, save, send, decide } = await applicant();
+      const taps = await Promise.all([send(), send()]);
+      expect(taps.map(({ status }) => status).sort()).toEqual([201, 409]);
+      for (const status of ['WAITING', 'APPROVED', 'SUSPENDED']) {
+        await decide(status, 'Private note');
+        expectError(await save(empty), 409, 'APPLICATION_LOCKED');
+        expectError(await send(), 409, 'APPLICATION_LOCKED');
+        expect(await read()).toMatchObject({ status, feedback: null, answers });
+      }
+
+      await decide('REJECTED', 'Tell us which laptops you know.');
+      expect(await read()).toMatchObject({
+        status: 'REJECTED',
+        feedback: 'Tell us which laptops you know.',
+        answers,
+      });
+      await save({ ...answers, skills: null }).expect(200);
+      expect(await read()).toMatchObject({
+        status: 'REJECTED',
+        feedback: 'Tell us which laptops you know.',
+        sentAt: null,
+      });
+      await send({ ...complete, skills: 'Dells and HPs' }).expect(201);
+      expect(await read()).toMatchObject({
+        status: 'WAITING',
+        feedback: null,
+        answers: { ...answers, skills: 'Dells and HPs' },
+      });
+    });
+
+    it('shows and changes only their own', async () => {
+      const [first, second] = [await applicant(), await applicant()];
+      await first.send().expect(201);
+      expect(await second.read()).toMatchObject({ status: null, answers: empty });
+      expectError(await second.save({ ...empty, personId: first.id }), 422, 'INVALID_INPUT');
+      await second.save({ ...empty, skills: 'Macs' }).expect(200);
+      expect(await first.read()).toMatchObject({ status: 'WAITING', answers });
+      expectError(await server().get('/v1/me/application'), 401, 'UNAUTHENTICATED');
+    });
+
+    it('needs a finished profile', async () => {
+      const { token } = accounts.signIn('unfinished-expert@example.test');
+      const reply = await server()
+        .get('/v1/me/application')
+        .set('Authorization', `Bearer ${token}`);
+      expectError(reply, 403, 'PROFILE_INCOMPLETE');
+    });
+
+    it('is also protected by the database itself', async () => {
+      const { id, send } = await applicant();
+      await send().expect(201);
+      for (const wrong of [
+        'terms_accepted_at = NULL',
+        'earns_from_shop = NULL',
+        'earns_from_shop = false',
+        'shop_details = NULL',
+        "hours = '{}'",
+        "hours = '{NIGHTS}'",
+      ]) {
+        const change = query(`UPDATE app.expert_applications SET ${wrong} WHERE person_id = $1`, [
+          id,
+        ]);
+        await expect(change).rejects.toMatchObject({ code: '23514' });
+      }
     });
   });
 

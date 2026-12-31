@@ -13,6 +13,8 @@ import { consultationRows } from './consultations/consultation-rows.js';
 import { ConsultationsController } from './consultations/consultations.controller.js';
 import { Consultations } from './consultations/consultations.js';
 import { DatabaseModule } from './database.module.js';
+import { ApplicationsController } from './experts/applications.controller.js';
+import { Applications, applicationRows } from './experts/applications.js';
 import { HealthController } from './health.controller.js';
 import { Jobs, jobRows } from './jobs/jobs.js';
 import { Worker } from './jobs/worker.js';
@@ -35,6 +37,7 @@ export function appModule(settings: Settings): DynamicModule {
         codeLimitRows,
         consultationRows,
         jobRows,
+        applicationRows,
       ]),
       ThrottlerModule.forRoot([{ ttl: 60_000, limit: requestsPerMinute }]),
     ],
@@ -44,10 +47,12 @@ export function appModule(settings: Settings): DynamicModule {
       SignInController,
       MeController,
       ConsultationsController,
+      ApplicationsController,
     ],
     providers: [
       Profiles,
       Consultations,
+      Applications,
       Jobs,
       Worker,
       {

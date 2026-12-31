@@ -42,7 +42,7 @@ describe('timed jobs', () => {
   beforeAll(() => createTestDatabase(database));
   beforeEach(startBackend);
   afterEach(async () => {
-    await query('TRUNCATE app.jobs, app.consultations, app.profiles');
+    await query('TRUNCATE app.jobs, app.consultations, app.profiles CASCADE');
     await app.close();
   });
 

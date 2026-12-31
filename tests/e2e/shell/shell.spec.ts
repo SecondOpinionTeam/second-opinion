@@ -96,7 +96,7 @@ for (const width of [320, 390, 768, 1360]) {
 
     // Each link opens its page, which leads back home.
     const ask = ['Ask an expert', 'Tell us about the laptop'];
-    const apply = ['Become an expert', 'Expert applications aren’t open yet'];
+    const apply = ['Become an expert', 'Help people choose the right laptop'];
     const links = width >= 1024 ? [apply, ask] : [ask, apply];
     const signIn = page.getByRole('link', { name: 'Sign in' });
     const order = ['Sign in', 'Ask an expert', 'Become an expert'];

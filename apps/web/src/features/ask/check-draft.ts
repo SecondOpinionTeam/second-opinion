@@ -2,17 +2,11 @@ import {
   type ConsultationRequest,
   consultationRequestSchema,
 } from '@second-opinion/contracts/consultations/request';
+import { textProblem } from '../../lib/text-problem';
 import type { Draft } from './draft';
 
 const { model, otherPurpose, question } = consultationRequestSchema.shape;
 const mostRupees = 10_000_000;
-
-type Schema = { safeParse(value: unknown): { success: boolean } };
-
-function textProblem(schema: Schema, text: string, whenEmpty: string) {
-  if (!text.trim()) return whenEmpty;
-  return schema.safeParse(text).success ? undefined : 'Remove the unusual characters.';
-}
 
 // People write prices in many ways, such as "Rs. 78,000/-".
 function rupeesOf(price: string): number | null {
@@ -30,7 +24,7 @@ export function problemsIn(draft: Draft) {
     model: textProblem(model, draft.model, 'Type the laptop model.'),
     price: priceIsFine ? undefined : 'Type the price in whole rupees, like 10000.',
     purpose: draft.purpose ? undefined : 'Choose one.',
-    otherPurpose: note ? textProblem(otherPurpose, note, '') : undefined,
+    otherPurpose: note ? textProblem(otherPurpose, note) : undefined,
     question: textProblem(question, draft.question, 'Type your question.'),
   };
 }
