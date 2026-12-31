@@ -2,7 +2,7 @@
 
 import { pilotPricingSchema } from '@second-opinion/contracts/consultations';
 import { useEffect, useState } from 'react';
-import { callBackend } from '../lib/backend';
+import { callBackend } from '../../lib/backend';
 
 // Says "Free" only after the backend confirms that nothing is due.
 export function Offer() {

@@ -12,6 +12,7 @@ import { BackendError, callBackend } from '../../lib/backend';
 import { accounts, callPrivate } from './accounts';
 import { forgetCodeStep, readCodeStep, rememberCodeStep } from './code-step';
 import { NewCode } from './new-code';
+import { nextPage } from './next-page';
 import { changeProfile, nameError, readProfile } from './profile';
 import { useForm } from './use-form';
 import { useSecondsLeft } from './use-seconds-left';
@@ -86,7 +87,7 @@ function Steps() {
         if (!data.session) return;
         forgetCodeStep();
         const profile = await readProfile();
-        if (profile.name) router.replace('/account');
+        if (profile.name) router.replace(nextPage() ?? '/account');
         else setStep('name');
       })
       .catch(() => router.replace('/account'));
@@ -151,7 +152,7 @@ function Steps() {
       if (start !== 'create') return go('name');
       await changeProfile({ name, acceptsTerms: true });
     }
-    router.replace('/');
+    router.replace(nextPage() ?? '/');
   }
 
   function submit(event: FormEvent) {
@@ -174,7 +175,7 @@ function Steps() {
     if (step === 'name') {
       return run(checks, 'name', async () => {
         await changeProfile({ name, acceptsTerms: true });
-        router.replace('/');
+        router.replace(nextPage() ?? '/');
       });
     }
     run(checks, 'email', async () => {
@@ -204,7 +205,7 @@ function Steps() {
               forgetCodeStep();
               go(start, true);
             } else if (step === 'create') go('sign-in', true);
-            else router.push('/');
+            else router.push(nextPage() ?? '/');
           }}
         />
         <form
