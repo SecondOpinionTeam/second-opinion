@@ -8,13 +8,17 @@ import { type Consultation, pilotOffer } from '@second-opinion/contracts/consult
 import type { ConsultationRequest } from '@second-opinion/contracts/consultations/request';
 import { DataSource, type EntityManager, In } from '@second-opinion/database';
 import { profileRows } from '../auth/profiles.js';
+import { Jobs } from '../jobs/jobs.js';
 import { type ConsultationRow, consultationRows, snapshotOf } from './consultation-rows.js';
 
 const open: Consultation['status'][] = ['SEARCHING', 'CONNECTING', 'LIVE'];
 
 @Injectable()
 export class Consultations {
-  constructor(private readonly database: DataSource) {}
+  constructor(
+    private readonly database: DataSource,
+    private readonly jobs: Jobs,
+  ) {}
 
   // Creates one request. Sending the same one again with the same key returns the first one.
   async create(
@@ -31,7 +35,7 @@ export class Consultations {
       if (!shopper?.termsAcceptedAt) {
         throw new ForbiddenException({ code: 'PROFILE_INCOMPLETE' });
       }
-      await this.closeOverdue(manager, shopperId);
+      await this.closeOverdue(manager, { shopperId });
 
       const rows = manager.getRepository(consultationRows);
       const details = {
@@ -54,35 +58,51 @@ export class Consultations {
       const { id } = await rows
         .insert({ shopperId, requestKey, ...details, pricing: pilotOffer })
         .then(({ identifiers }) => identifiers[0]);
-      return snapshotOf(await rows.findOneByOrFail({ id }));
+      const row = await rows.findOneByOrFail({ id });
+      // The database's times are more exact than ours, so this makes sure the job is never early.
+      const afterDeadline = new Date(row.connectBy.getTime() + 1);
+      await this.jobs.add(manager, 'EXPIRE_REQUEST', id, afterDeadline);
+      return snapshotOf(row);
     });
   }
 
   // Someone else's request looks the same as one that doesn't exist.
   async read(shopperId: string, id: string): Promise<Consultation> {
-    await this.closeOverdue(this.database.manager, shopperId);
+    await this.closeOverdue(this.database.manager, { shopperId });
     const row = await this.database.getRepository(consultationRows).findOneBy({ id, shopperId });
     if (!row) throw new NotFoundException();
     return snapshotOf(row);
   }
 
   async readOpen(shopperId: string): Promise<Consultation | null> {
-    await this.closeOverdue(this.database.manager, shopperId);
+    await this.closeOverdue(this.database.manager, { shopperId });
     const row = await this.database
       .getRepository(consultationRows)
       .findOneBy({ shopperId, status: In(open) });
     return row && snapshotOf(row);
   }
 
-  // Closes this shopper's request if nobody accepted it in time. A job will do this for everyone
-  // (#14). Until then, an old request must not stop the shopper from asking again.
-  private async closeOverdue(manager: EntityManager, shopperId: string): Promise<void> {
+  // For the job that is due when the two minutes are over.
+  async expire(id: string): Promise<void> {
+    await this.closeOverdue(this.database.manager, { id });
+  }
+
+  // Closes requests whose two minutes ended before a call started. It never touches a live call.
+  // Reading or asking again also does this, so nobody has to wait for the job.
+  private async closeOverdue(
+    manager: EntityManager,
+    whose: { id: string } | { shopperId: string },
+  ): Promise<void> {
     await manager
       .getRepository(consultationRows)
       .createQueryBuilder()
       .update()
-      .set({ status: 'EXPIRED', reason: 'MATCH_TIMEOUT', revision: () => 'revision + 1' })
-      .where({ shopperId, status: 'SEARCHING' })
+      .set({
+        status: 'EXPIRED',
+        reason: () => `CASE status WHEN 'SEARCHING' THEN 'MATCH_TIMEOUT' ELSE 'JOIN_TIMEOUT' END`,
+        revision: () => 'revision + 1',
+      })
+      .where({ ...whose, status: In(['SEARCHING', 'CONNECTING']) })
       .andWhere('connect_by <= now()')
       .execute();
   }

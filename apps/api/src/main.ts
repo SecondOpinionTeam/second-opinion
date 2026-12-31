@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { appModule } from './app.module.js';
 import { configure } from './configure.js';
+import { Worker } from './jobs/worker.js';
 import { readSettings } from './settings.js';
 
 async function bootstrap() {
@@ -17,6 +18,7 @@ async function bootstrap() {
   });
   configure(app);
   await app.listen(settings.PORT);
+  app.get(Worker).start();
 }
 
 bootstrap().catch((error: unknown) => {

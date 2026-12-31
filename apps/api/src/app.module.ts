@@ -14,6 +14,8 @@ import { ConsultationsController } from './consultations/consultations.controlle
 import { Consultations } from './consultations/consultations.js';
 import { DatabaseModule } from './database.module.js';
 import { HealthController } from './health.controller.js';
+import { Jobs, jobRows } from './jobs/jobs.js';
+import { Worker } from './jobs/worker.js';
 import { PilotOfferController } from './pricing/pilot-offer.controller.js';
 import type { Settings } from './settings.js';
 
@@ -32,6 +34,7 @@ export function appModule(settings: Settings): DynamicModule {
         profileRows,
         codeLimitRows,
         consultationRows,
+        jobRows,
       ]),
       ThrottlerModule.forRoot([{ ttl: 60_000, limit: requestsPerMinute }]),
     ],
@@ -45,6 +48,8 @@ export function appModule(settings: Settings): DynamicModule {
     providers: [
       Profiles,
       Consultations,
+      Jobs,
+      Worker,
       {
         provide: CodeLimit,
         useFactory: (database: DataSource) => new CodeLimit(database, settings.CODE_LIMIT_SECRET),
