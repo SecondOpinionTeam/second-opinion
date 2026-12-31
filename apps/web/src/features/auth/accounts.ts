@@ -1,6 +1,7 @@
 import { GoTrueClient, type Session } from '@supabase/auth-js';
 import { useEffect, useState } from 'react';
 import { BackendError, callBackend } from '../../lib/backend';
+import { forgetRole } from './role';
 
 let client: GoTrueClient | undefined;
 
@@ -10,11 +11,15 @@ export function accounts(): GoTrueClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) throw new Error('The website was built without its accounts settings');
-  client ??= new GoTrueClient({
+  if (client) return client;
+  client = new GoTrueClient({
     url: `${url}/auth/v1`,
     headers: { apikey: key },
     storageKey: 'second-opinion-sign-in',
     detectSessionInUrl: false,
+  });
+  client.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT') forgetRole();
   });
   return client;
 }

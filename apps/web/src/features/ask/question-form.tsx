@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { BackendError } from '../../lib/backend';
 import { accounts } from '../auth/accounts';
+import { myHome } from '../auth/role';
 import { useForm } from '../auth/use-form';
 import { Offer } from '../pricing/offer';
 import { problemsIn, requestFrom } from './check-draft';
@@ -68,7 +69,7 @@ export function QuestionForm({ onSent }: { onSent: (request: Consultation) => vo
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-3 pb-7 lg:max-w-270 lg:px-8 lg:pt-12">
-      <BackButton onClick={() => router.push('/')} />
+      <BackButton onClick={() => router.push(myHome())} />
       <form
         ref={form}
         noValidate

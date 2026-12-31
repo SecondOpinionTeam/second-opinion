@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
 import { useSession } from './accounts';
 import { changeProfile, nameError, readProfile } from './profile';
+import { myHome } from './role';
 import { useForm } from './use-form';
 import { useSignOut } from './use-sign-out';
 import { useVisit } from './use-visit';
@@ -67,7 +68,7 @@ function Details() {
     <div className="flex min-h-dvh flex-col">
       <Header />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-3 pb-7 lg:pt-12">
-        <BackButton onClick={() => router.push('/')} />
+        <BackButton onClick={() => router.push(myHome())} />
         <h1 className="mt-2 text-title font-semibold">Your account</h1>
         {session !== 'loading' && session && (
           <dl className="mt-5">

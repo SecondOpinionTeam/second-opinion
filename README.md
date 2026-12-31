@@ -157,6 +157,8 @@ Everyone who signs up is a shopper. `app.profiles` also says whether someone is 
 - Put `@OnlyFor('ADMIN')` or `@OnlyFor('APPROVED_EXPERT')` above a backend route or a whole controller. Everyone else gets 403 `FORBIDDEN`. Without it, every signed-in person may use the route.
 - The backend looks the role up on every request, so taking it away works at once.
 - `GET /v1/me` includes the role, so pages know what to show. Nobody can change their own.
+- Everyone lands on their own home: admins at `/admin/applications`, approved and suspended experts at `/expert`, and everyone else at `/`. The browser remembers the role so that the wrong page doesn't flash by. In a screen, use `myHome()` from `apps/web/src/features/auth/role.ts` instead of `/`.
+- Experts can still ask for advice themselves, with "Ask another expert" on their own page. Admins can't.
 
 **Make someone an admin.** They must have an account first. Use `remove` instead of `add` to undo it. This is for local Supabase:
 

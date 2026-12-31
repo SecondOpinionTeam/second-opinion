@@ -10,7 +10,7 @@ import { BackendError } from '../../lib/backend';
 import { useSession } from '../auth/accounts';
 import { useVisit } from '../auth/use-visit';
 import { ApplicationForm } from './application-form';
-import { ApplicationStatus } from './application-status';
+import { ApplicationSent } from './application-sent';
 import { readApplication } from './applications';
 
 export function Apply() {
@@ -58,6 +58,13 @@ function Welcome() {
   );
 }
 
+// Approved and paused experts have their own page.
+function Approved() {
+  const router = useRouter();
+  useEffect(() => router.replace('/expert'), [router]);
+  return <Moment />;
+}
+
 type State = MyApplication | 'loading' | 'failed' | 'no-profile';
 
 // The form, or how the application is going.
@@ -100,5 +107,6 @@ function MyPage() {
   if (state.status === null || state.status === 'REJECTED') {
     return <ApplicationForm application={state} onSent={setState} />;
   }
-  return <ApplicationStatus status={state.status} sentAt={state.sentAt} />;
+  if (state.status === 'WAITING') return <ApplicationSent sentAt={state.sentAt} />;
+  return <Approved />;
 }

@@ -2,15 +2,26 @@
 
 import type { Consultation } from '@second-opinion/contracts/consultations';
 import { Header } from '@second-opinion/ui/header';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { accounts } from '../auth/accounts';
+import { myHome, useRole } from '../auth/role';
 import { useVisit } from '../auth/use-visit';
 import { QuestionForm } from './question-form';
 import { RequestSent } from './request-sent';
 import { readOpenRequest } from './requests';
 
 export function Ask() {
-  return <Visit key={useVisit()} />;
+  const router = useRouter();
+  const visit = useVisit();
+  // Experts may ask another expert. Admins have nothing to do here.
+  const isAdmin = useRole() === 'ADMIN';
+
+  useEffect(() => {
+    if (isAdmin) router.replace(myHome());
+  }, [isAdmin, router]);
+
+  return isAdmin ? null : <Visit key={visit} />;
 }
 
 // If this can't be found out quickly, show the form. The backend still allows only one request.

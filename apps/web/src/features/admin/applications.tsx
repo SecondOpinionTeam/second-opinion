@@ -2,10 +2,11 @@
 
 import type { ApplicantSummary } from '@second-opinion/contracts/experts/admin';
 import Link from 'next/link';
-import { notFound, useSearchParams } from 'next/navigation';
+import { notFound, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { BackendError } from '../../lib/backend';
 import { useSession } from '../auth/accounts';
+import { forgetRole, readRole } from '../auth/role';
 import { useVisit } from '../auth/use-visit';
 import { AdminFrame } from './admin-frame';
 import { ApplicantDetails } from './applicant-details';
@@ -15,13 +16,25 @@ import { ArrowIcon } from './icons';
 export function Applications() {
   const visit = useVisit();
   const session = useSession();
-  // Someone who is signed out isn't told that there is a page here.
-  if (session === null) notFound();
+  const [wasAdmin] = useState(() => readRole() === 'ADMIN');
+  if (session === null) return <NoAdmin wasAdmin={wasAdmin} />;
   if (session === 'loading') return null;
-  return <Page key={`${visit} ${session.user.id}`} />;
+  return <Page key={`${visit} ${session.user.id}`} wasAdmin={wasAdmin} />;
 }
 
-function Page() {
+// Someone who was an admin until now starts again from home. Nobody else is told that there is a
+// page here.
+function NoAdmin({ wasAdmin }: { wasAdmin: boolean }) {
+  const router = useRouter();
+  useEffect(() => {
+    forgetRole();
+    router.replace('/');
+  }, [router]);
+  if (!wasAdmin) notFound();
+  return null;
+}
+
+function Page({ wasAdmin }: { wasAdmin: boolean }) {
   const chosen = useSearchParams().get('person');
   const [applicants, setApplicants] = useState<ApplicantSummary[] | null>(null);
   // Open on a laptop before anyone is chosen. It stays the same when the list changes.
@@ -36,6 +49,7 @@ function Page() {
       setFirst((now) => now ?? list[0]?.personId ?? null);
     } catch (error) {
       const isRefused = error instanceof BackendError && error.code === 'FORBIDDEN';
+      if (isRefused) forgetRole();
       setProblem(isRefused ? 'no-admin' : 'failed');
     }
   }, []);
@@ -44,7 +58,7 @@ function Page() {
     load();
   }, [load]);
 
-  if (problem === 'no-admin') notFound();
+  if (problem === 'no-admin') return <NoAdmin wasAdmin={wasAdmin} />;
   if (!applicants) {
     if (!problem) return null;
     return (

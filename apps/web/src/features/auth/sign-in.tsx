@@ -14,6 +14,7 @@ import { forgetCodeStep, readCodeStep, rememberCodeStep } from './code-step';
 import { NewCode } from './new-code';
 import { nextPage } from './next-page';
 import { changeProfile, nameError, readProfile } from './profile';
+import { myHome } from './role';
 import { useForm } from './use-form';
 import { useSecondsLeft } from './use-seconds-left';
 import { useVisit } from './use-visit';
@@ -152,7 +153,7 @@ function Steps() {
       if (start !== 'create') return go('name');
       await changeProfile({ name, acceptsTerms: true });
     }
-    router.replace(nextPage() ?? '/');
+    router.replace(nextPage() ?? myHome());
   }
 
   function submit(event: FormEvent) {
@@ -175,7 +176,7 @@ function Steps() {
     if (step === 'name') {
       return run(checks, 'name', async () => {
         await changeProfile({ name, acceptsTerms: true });
-        router.replace(nextPage() ?? '/');
+        router.replace(nextPage() ?? myHome());
       });
     }
     run(checks, 'email', async () => {
@@ -205,7 +206,7 @@ function Steps() {
               forgetCodeStep();
               go(start, true);
             } else if (step === 'create') go('sign-in', true);
-            else router.push(nextPage() ?? '/');
+            else router.push(nextPage() ?? myHome());
           }}
         />
         <form
