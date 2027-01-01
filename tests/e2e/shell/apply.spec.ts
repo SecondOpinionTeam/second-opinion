@@ -110,6 +110,27 @@ test('says saved only for what was really saved', async ({ page }) => {
   await expect(skills(page)).toHaveValue('New text');
 });
 
+test('never says saved when a save failed, until it works again', async ({ page }) => {
+  await startApplying(page, 'Faisal');
+  const saved = page.getByText('Saved. You can close this page');
+  await skills(page).fill('First text');
+  await button(page, 'Save and finish later').click();
+  await expect(saved).toBeVisible();
+
+  // The second save never arrives.
+  await skills(page).fill('Second text');
+  await page.route('**/v1/me/application', (route) => route.abort(), { times: 1 });
+  await button(page, 'Save and finish later').click();
+  await expect(page.getByText('Something went wrong.')).toBeVisible();
+  await expect(saved).toBeHidden();
+  await expect(skills(page)).toHaveValue('Second text');
+
+  await button(page, 'Save and finish later').click();
+  await expect(saved).toBeVisible();
+  await page.reload();
+  await expect(skills(page)).toHaveValue('Second text');
+});
+
 test('says what is missing and sends nothing', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await startApplying(page, 'Hira');
