@@ -35,6 +35,10 @@ jobs:
     env:
       # The commit hooks are only for people's own computers.
       HUSKY: "0"
+      # The website can't be built without these. Nothing runs at this address: the browser tests
+      # send those calls to a stand-in.
+      NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-key
     steps:
       # The long codes fix the version of each tool, not of our code, so a tool cannot change unnoticed.
       - name: Copy our project from GitHub

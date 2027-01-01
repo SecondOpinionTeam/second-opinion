@@ -1,6 +1,13 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { DataSource } from '@second-opinion/database';
+import { Accounts } from './auth/accounts.js';
+import { CodeLimit, codeLimitRows } from './auth/code-limit.js';
+import { MeController } from './auth/me.controller.js';
+import { Profiles, profileRows } from './auth/profiles.js';
+import { SignInController } from './auth/sign-in.controller.js';
+import { SignedInGuard } from './auth/signed-in.guard.js';
 import { DatabaseModule } from './database.module.js';
 import { HealthController } from './health.controller.js';
 import { PilotOfferController } from './pricing/pilot-offer.controller.js';
@@ -17,10 +24,27 @@ export function appModule(settings: Settings): DynamicModule {
   return {
     module: AppModule,
     imports: [
-      DatabaseModule.register(settings.DATABASE_URL),
+      DatabaseModule.register(settings.DATABASE_URL, [profileRows, codeLimitRows]),
       ThrottlerModule.forRoot([{ ttl: 60_000, limit: requestsPerMinute }]),
     ],
-    controllers: [HealthController, PilotOfferController],
-    providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+    controllers: [HealthController, PilotOfferController, SignInController, MeController],
+    providers: [
+      Profiles,
+      {
+        provide: CodeLimit,
+        useFactory: (database: DataSource) => new CodeLimit(database, settings.CODE_LIMIT_SECRET),
+        inject: [DataSource],
+      },
+      {
+        provide: Accounts,
+        useValue: new Accounts(
+          settings.SUPABASE_INTERNAL_URL,
+          settings.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+        ),
+      },
+      // These run in this order on every request: first the limit, then the sign-in check.
+      { provide: APP_GUARD, useClass: ThrottlerGuard },
+      { provide: APP_GUARD, useClass: SignedInGuard },
+    ],
   };
 }

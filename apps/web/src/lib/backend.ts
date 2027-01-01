@@ -7,6 +7,8 @@ export class BackendError extends Error {
     readonly code: string,
     // Quote this to find the matching entry in the backend's logs.
     readonly requestId?: string,
+    // How long to wait before trying again, if the backend said so.
+    readonly waitSeconds?: number,
   ) {
     super(code);
   }
@@ -28,7 +30,8 @@ export async function callBackend<T>(
     // The backend may be unreachable, so the reply is not always in our format.
     const problem = requestErrorSchema.safeParse(await response.json().catch(() => null));
     if (!problem.success) throw new BackendError('UNAVAILABLE');
-    throw new BackendError(problem.data.code, problem.data.requestId);
+    const wait = Number(response.headers.get('Retry-After')) || undefined;
+    throw new BackendError(problem.data.code, problem.data.requestId, wait);
   }
   return schema.parse(await response.json());
 }

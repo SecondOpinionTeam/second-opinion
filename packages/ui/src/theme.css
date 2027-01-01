@@ -29,6 +29,40 @@
   --text-display: 2.75rem;
   --text-display--line-height: 3.25rem;
   --text-display--letter-spacing: -0.8px;
+
+  /* Short, so nobody waits for them. Use as animate-step-forward, animate-appear and so on. */
+  --animate-step-forward: step-forward 200ms ease-out;
+  --animate-step-back: step-back 200ms ease-out;
+  --animate-appear: appear 200ms ease-out;
+  --animate-unfold: unfold 200ms ease-out;
+
+  @keyframes step-forward {
+    from {
+      opacity: 0;
+      translate: 16px;
+    }
+  }
+  @keyframes step-back {
+    from {
+      opacity: 0;
+      translate: -16px;
+    }
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+  /* Makes room while appearing, so the things below don't jump. */
+  @keyframes unfold {
+    from {
+      opacity: 0;
+      grid-template-rows: 0fr;
+    }
+    to {
+      grid-template-rows: 1fr;
+    }
+  }
 }
 
 /* The website loads the font and names it --font-onest. */
@@ -47,12 +81,28 @@
   }
 }
 
+/* Some people turn movement off on their device, because it can make them feel sick. This is
+   outside the layers, so it wins over every animation. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none;
+    transition: none;
+  }
+}
+
 /* The one main action on a screen. Works on links and buttons. */
 @utility main-button {
-  @apply flex min-h-13 w-full cursor-pointer items-center justify-center rounded-2xl bg-green px-5 text-center font-semibold text-white hover:bg-green-dark;
+  @apply flex min-h-13 w-full cursor-pointer items-center justify-center rounded-2xl bg-green px-5 text-center font-semibold text-white transition duration-200 hover:bg-green-dark active:scale-98;
+}
+
+/* A box to type in. Use it through Field, which adds the label. */
+@utility text-field {
+  @apply h-13 w-full rounded-[14px] border-[1.5px] border-edge bg-white px-4 transition-colors duration-200 aria-invalid:border-red;
 }
 
 /* Every other action. Tall enough to tap easily. */
 @utility text-link {
-  @apply inline-flex min-h-11 cursor-pointer items-center font-semibold text-green underline underline-offset-3 hover:text-green-dark;
+  @apply inline-flex min-h-11 cursor-pointer items-center font-semibold text-green underline underline-offset-3 transition-colors duration-200 hover:text-green-dark;
 }

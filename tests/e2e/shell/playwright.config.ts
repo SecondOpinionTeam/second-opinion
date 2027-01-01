@@ -4,6 +4,8 @@ import { testDatabaseUrl } from '../../../apps/api/test/database';
 // Exercise the production bundle. Run pnpm build before pnpm test:shell.
 const baseURL = 'http://127.0.0.1:3721';
 const backendURL = 'http://127.0.0.1:3722';
+export const accountsURL = 'http://127.0.0.1:3723';
+export const database = 'shell_test';
 
 export default defineConfig({
   testDir: '.',
@@ -11,9 +13,21 @@ export default defineConfig({
   use: { baseURL, browserName: 'chromium' },
   webServer: [
     {
-      command: 'pnpm --filter @second-opinion/api run start:prod',
+      command: 'node apps/api/test/accounts.ts 3723',
       cwd: process.cwd(),
-      env: { PORT: '3722', DATABASE_URL: testDatabaseUrl },
+      port: 3723,
+      reuseExistingServer: false,
+    },
+    {
+      command: `node apps/api/test/database.ts ${database} && pnpm --filter @second-opinion/api run start:prod`,
+      cwd: process.cwd(),
+      env: {
+        PORT: '3722',
+        DATABASE_URL: testDatabaseUrl(database),
+        SUPABASE_INTERNAL_URL: accountsURL,
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'test-key',
+        CODE_LIMIT_SECRET: 'test-secret-of-at-least-32-characters',
+      },
       url: `${backendURL}/health`,
       reuseExistingServer: false,
     },

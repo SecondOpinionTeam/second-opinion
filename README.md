@@ -31,13 +31,21 @@ Run these from the project folder.
    git config --get core.hooksPath
    ```
 
-4. Create your settings file. The backend needs it to start:
+4. Create your settings file. The website and backend need it to start:
 
    ```bash
    cp .env.example .env
    ```
 
-5. Run the full suite, including the eight browser tests.
+   Then start Supabase and copy its "Publishable" key into `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env`:
+
+   ```bash
+   docker compose run --rm supabase start
+   ```
+
+   Create the tables, as in [Apply changes to local Supabase](#apply-changes-to-local-supabase).
+
+5. Run the full suite, including the browser tests.
 
    ```bash
    docker compose exec workspace pnpm verify
@@ -59,7 +67,7 @@ This starts `migration-test` and connects `workspace` to it. Without this Postgr
 
 ## Daily use
 
-Start the container and the database, then the website and backend. The backend stops if the database is not running or `.env` is missing:
+Start the container and the database, then the website and backend. The backend stops if the database is not running or a setting is missing from `.env`:
 
 ```bash
 docker compose up -d
@@ -98,11 +106,24 @@ browser -> website -> /v1/... -> backend -> database
 - **Checking input.** Declare it with a schema, such as `@Body({ schema: questionSchema })`. Bad input is refused with 422.
 - **Errors.** Every failed request returns `status`, `code` and `requestId`, defined in `packages/contracts/src/errors`. For a more precise code, throw `new ConflictException({ code: 'OFFER_TAKEN' })`. Unexpected failures are logged with the same `requestId`.
 - **Limit.** Each network address may send 100 requests a minute. After that it gets 429, and `Retry-After` says how many seconds to wait.
-- **Database.** A feature asks for `DataSource` from `@second-opinion/database` in its constructor.
+- **Sign-in.** Every backend address is private unless it is marked `@Public()`. A private one gets the signed-in person's id with `@PersonId()`, or email with `@PersonEmail()`. Never take these from the request itself. Screens call private addresses with `callPrivate` from `apps/web/src/features/auth/accounts.ts`.
+- **Database.** A feature asks for `DataSource` from `@second-opinion/database` in its constructor. It describes its table with an `EntitySchema`, as in `apps/api/src/auth/profiles.ts`, and lists it in `app.module.ts`.
+
+## Signing in
+
+People type their email and get a 6-digit code. There is no password. Locally, the code arrives in the fake inbox at <http://localhost:54324>.
+
+- Supabase keeps the email and the sign-in. Our own `app.profiles` table keeps the account's id, the name, and when the person joined, accepted the terms and last changed something.
+- The sign-in page says the same thing whether or not an account exists, so nobody can use it to find out who has one. Keep it that way.
+- One code a minute for each email, and three an hour. Supabase enforces the minute (`max_frequency`) and the backend enforces both. Signing in starts the backend's count again, except for the one-minute wait after the last code. The backend counts them under a scrambled form of the email, made with `CODE_LIMIT_SECRET`.
+- While someone waits for a code, their browser tab remembers the email and name for 10 minutes, so loading the page again doesn't lose them. It never keeps the code.
+- The Terms of Service and Privacy Policy pages are empty for now. Write them before real people sign up.
+- The email's text is in [supabase/templates/code.html](supabase/templates/code.html).
+- The online Supabase project needs the same email settings as [supabase/config.toml](supabase/config.toml), including `enable_confirmations` and `max_frequency`.
 
 ## Shared look
 
-Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button` or `text-link`. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`.
+Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button` or `text-link`. Use `Field` for a box to type in and `Checkbox` for one to tick. Both show a red star when required, and their own error. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`; in a form, use `SubmitButton`. The animations, such as `animate-appear`, are in the same file. They take 0.2 seconds and switch off for people who turned movement off on their device.
 
 ## Database and accounts
 
@@ -136,7 +157,7 @@ The commands print some addresses with `host.docker.internal`. In your browser, 
 
 Inside a container, `localhost` means the container itself, so the apps need the second address. [.env.example](.env.example) lists the settings the apps will use.
 
-The settings are in [supabase/config.toml](supabase/config.toml). After changing them, stop and start Supabase again.
+The settings are in [supabase/config.toml](supabase/config.toml). After changing them, stop and start Supabase again. Run its commands from the project folder, not a subfolder.
 
 While Supabase is running, other devices on the same network can reach it, and its passwords are publicly known. Never put real data in it, and stop it when you are on public Wi-Fi.
 
@@ -216,7 +237,7 @@ Run these as `docker compose exec workspace pnpm <command>`, or just `pnpm <comm
 | `test`             | Runs the unit tests                                                                   |
 | `test:integration` | Runs integration suites in packages that define them                                  |
 | `test:e2e`         | Runs backend end-to-end tests                                                         |
-| `test:shell`       | Runs the eight Playwright tests against the built website and backend                 |
+| `test:shell`       | Runs the Playwright tests against the built website and backend                       |
 | `build`            | Builds the website and backend                                                        |
 | `verify`           | Runs style, types and non-browser tests, builds the apps, then runs `test:shell` once |
 
@@ -231,7 +252,7 @@ docker compose exec workspace pnpm build
 docker compose exec workspace pnpm test:shell
 ```
 
-Playwright starts the built website at `127.0.0.1:3721` and the built backend at `127.0.0.1:3722` inside the container, and stops both afterwards. The tests use headless Chromium and the throwaway `migration-test` database. They do not need `pnpm dev` or Supabase.
+Playwright starts the built website at `127.0.0.1:3721` and the built backend at `127.0.0.1:3722` inside the container, and stops both afterwards. The tests use headless Chromium and the throwaway `migration-test` database. A small stand-in for the accounts service runs at `127.0.0.1:3723`. They do not need `pnpm dev` or Supabase.
 
 ## Automatic checks
 

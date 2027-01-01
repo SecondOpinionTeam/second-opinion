@@ -62,5 +62,17 @@ services:
       # Gives control of Docker, which is close to full control of the computer.
       # Only this container may have it. Never add it to "workspace".
       - /var/run/docker.sock:/var/run/docker.sock
-      # The only project file this container needs, and it cannot change it.
-      - ./supabase/config.toml:/project/supabase/config.toml:ro
+      # The only project files this container needs, and it cannot change them. Docker itself also
+      # reads the email templates, so they need the same path in here as on the computer. Started
+      # from a subfolder, this stops with an error instead of creating empty folders.
+      - type: bind
+        source: ${PWD}/supabase/config.toml
+        target: ${PWD}/supabase/config.toml
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${PWD}/supabase/templates
+        target: ${PWD}/supabase/templates
+        read_only: true
+        bind: { create_host_path: false }
+    working_dir: ${PWD}

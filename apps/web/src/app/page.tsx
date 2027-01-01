@@ -1,6 +1,7 @@
 import { Header } from '@second-opinion/ui/header';
 import Image from 'next/image';
 import Link from 'next/link';
+import { AccountLink } from '../features/auth/account-link';
 import picture from './home.svg';
 import { Offer } from './offer';
 
@@ -11,9 +12,7 @@ export default function Home() {
         <Link href="/apply" className="text-link hidden lg:inline-flex">
           Become an expert
         </Link>
-        <Link href="/sign-in" className="text-link">
-          Sign in
-        </Link>
+        <AccountLink />
       </Header>
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-5 pb-7 lg:max-w-310 lg:flex-row-reverse lg:items-center lg:gap-16 lg:px-8 lg:py-12">
         <Image
