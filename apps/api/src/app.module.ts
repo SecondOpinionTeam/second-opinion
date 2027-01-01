@@ -8,6 +8,9 @@ import { MeController } from './auth/me.controller.js';
 import { Profiles, profileRows } from './auth/profiles.js';
 import { SignInController } from './auth/sign-in.controller.js';
 import { SignedInGuard } from './auth/signed-in.guard.js';
+import { consultationRows } from './consultations/consultation-rows.js';
+import { ConsultationsController } from './consultations/consultations.controller.js';
+import { Consultations } from './consultations/consultations.js';
 import { DatabaseModule } from './database.module.js';
 import { HealthController } from './health.controller.js';
 import { PilotOfferController } from './pricing/pilot-offer.controller.js';
@@ -24,12 +27,23 @@ export function appModule(settings: Settings): DynamicModule {
   return {
     module: AppModule,
     imports: [
-      DatabaseModule.register(settings.DATABASE_URL, [profileRows, codeLimitRows]),
+      DatabaseModule.register(settings.DATABASE_URL, [
+        profileRows,
+        codeLimitRows,
+        consultationRows,
+      ]),
       ThrottlerModule.forRoot([{ ttl: 60_000, limit: requestsPerMinute }]),
     ],
-    controllers: [HealthController, PilotOfferController, SignInController, MeController],
+    controllers: [
+      HealthController,
+      PilotOfferController,
+      SignInController,
+      MeController,
+      ConsultationsController,
+    ],
     providers: [
       Profiles,
+      Consultations,
       {
         provide: CodeLimit,
         useFactory: (database: DataSource) => new CodeLimit(database, settings.CODE_LIMIT_SECRET),

@@ -132,6 +132,13 @@ export const consultationSchema = z
 export type Consultation = z.infer<typeof consultationSchema>;
 type Status = Consultation['status'];
 
+// The shopper's request that is still going on, if there is one.
+export const openConsultationSchema = z.strictObject({
+  consultation: consultationSchema.nullable(),
+});
+
+export type OpenConsultation = z.infer<typeof openConsultationSchema>;
+
 // The backend checks the stored invitation against its own request and clock
 // before claiming it. Identity and exclusivity still belong to the transaction.
 export function isInvitationOpen(

@@ -1,8 +1,15 @@
 import 'reflect-metadata';
-import { DataSource, EntitySchema, LessThan, type MigrationInterface } from 'typeorm';
+import {
+  DataSource,
+  type EntityManager,
+  EntitySchema,
+  In,
+  LessThan,
+  type MigrationInterface,
+} from 'typeorm';
 
 // Import these from here, so every package shares the same copy of TypeORM.
-export { DataSource, EntitySchema, LessThan };
+export { DataSource, type EntityManager, EntitySchema, In, LessThan };
 
 export const appSchema = 'app';
 export const historySchema = 'app_migrations';

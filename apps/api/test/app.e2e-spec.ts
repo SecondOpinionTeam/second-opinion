@@ -1,7 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { Body, ConflictException, Controller, Get, Post } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { pilotOffer } from '@second-opinion/contracts/consultations';
+import {
+  consultationSchema,
+  openConsultationSchema,
+  pilotOffer,
+} from '@second-opinion/contracts/consultations';
 import { requestErrorSchema } from '@second-opinion/contracts/errors';
 import { DataSource } from '@second-opinion/database';
 import request from 'supertest';
@@ -347,6 +352,206 @@ describe('backend', () => {
         expectError(await rename(ayesha.token, bad), 422, 'INVALID_INPUT');
       }
       await me(bilal.token).expect(200, { id: bilal.id, name: 'Bilal' });
+    });
+  });
+
+  describe('consultation requests', () => {
+    const question = {
+      model: 'ThinkPad T480',
+      offeredMinor: 7_800_000,
+      purpose: 'STUDY',
+      question: 'Is this a fair price?',
+    };
+    const query = (sql: string, values: unknown[] = []) => app.get(DataSource).query(sql, values);
+    let count = 0;
+
+    // Everyone here is new, so the tests don't disturb each other.
+    async function shopper() {
+      count += 1;
+      const { id, token } = accounts.signIn(`shopper-${count}@example.test`);
+      const auth = `Bearer ${token}`;
+      await server()
+        .patch('/v1/me')
+        .set('Authorization', auth)
+        .send({ name: 'Ayesha', acceptsTerms: true })
+        .expect(200);
+      return {
+        id,
+        send: (body: object = question, key: string = randomUUID()) =>
+          server()
+            .post('/v1/consultations')
+            .set('Authorization', auth)
+            .set('Idempotency-Key', key)
+            .send(body),
+        read: (consultation: string) =>
+          server().get(`/v1/consultations/${consultation}`).set('Authorization', auth),
+        open: async () => {
+          const reply = await server()
+            .get('/v1/consultations/open')
+            .set('Authorization', auth)
+            .expect(200);
+          return openConsultationSchema.parse(reply.body).consultation;
+        },
+      };
+    }
+
+    // Pretends the request was made this many seconds earlier.
+    const pass = (id: string, seconds: number) =>
+      query(
+        `UPDATE app.consultations SET created_at = created_at - $2 * interval '1 second',
+           connect_by = connect_by - $2 * interval '1 second' WHERE id = $1`,
+        [id, seconds],
+      );
+
+    it('saves a request that costs nothing, and gives it back later', async () => {
+      const ayesha = await shopper();
+      expect(await ayesha.open()).toBeNull();
+      const before = Date.now();
+      const { body } = await ayesha.send().expect(201);
+
+      // The shared rules also check that the deadline is two minutes after the start.
+      expect(consultationSchema.parse(body)).toMatchObject({
+        status: 'SEARCHING',
+        revision: 1,
+        pricing: pilotOffer,
+      });
+      expect(Math.abs(Date.parse(body.createdAt) - before)).toBeLessThan(5000);
+      await ayesha.read(body.id).expect(200, body).expect('Cache-Control', 'no-store');
+      expect(await ayesha.open()).toEqual(body);
+
+      const [row] = await query('SELECT * FROM app.consultations WHERE id = $1', [body.id]);
+      expect(row).toMatchObject({
+        shopper_id: ayesha.id,
+        expert_id: null,
+        model: 'ThinkPad T480',
+        offered_minor: 7_800_000,
+        purpose: 'STUDY',
+        other_purpose: null,
+        question: 'Is this a fair price?',
+      });
+    });
+
+    it('returns the first request when the same one is sent again', async () => {
+      const { send } = await shopper();
+      const key = randomUUID();
+      const replies = await Promise.all(Array.from({ length: 5 }, () => send(question, key)));
+      for (const reply of replies) {
+        expect(reply.status).toBe(201);
+        expect(reply.body).toEqual(replies[0].body);
+      }
+      // The same details written differently are still the same.
+      await send({ ...question, model: ' ThinkPad T480 ' }, key).expect(201, replies[0].body);
+    });
+
+    it('refuses a used key with different details', async () => {
+      const { send } = await shopper();
+      const key = randomUUID();
+      await send(question, key).expect(201);
+      const { offeredMinor: _, ...noPrice } = question;
+      for (const other of [{ ...question, question: 'Is the battery fine?' }, noPrice]) {
+        expectError(await send(other, key), 409, 'KEY_REUSED');
+      }
+      // Keys belong to one person, so someone else may use the same one.
+      await (await shopper()).send(question, key).expect(201);
+    });
+
+    it('allows one open request, even when several arrive at the same moment', async () => {
+      const { send } = await shopper();
+      const replies = await Promise.all(Array.from({ length: 6 }, () => send()));
+      expect(replies.filter((reply) => reply.status === 201)).toHaveLength(1);
+      for (const reply of replies.filter(({ status }) => status !== 201)) {
+        expectError(reply, 409, 'REQUEST_ALREADY_OPEN');
+      }
+    });
+
+    it('closes a request after two minutes, so the shopper can ask again', async () => {
+      const { send, read, open } = await shopper();
+      const key = randomUUID();
+      const { body } = await send(question, key).expect(201);
+      await pass(body.id, 110);
+      expect((await open())?.status).toBe('SEARCHING');
+      await pass(body.id, 10);
+      expect(await open()).toBeNull();
+
+      const closed = consultationSchema.parse((await read(body.id).expect(200)).body);
+      expect(closed).toMatchObject({ status: 'EXPIRED', reason: 'MATCH_TIMEOUT', revision: 2 });
+      // Sending the old one again shows how it ended, and doesn't start a new one.
+      await send(question, key).expect(201, closed);
+
+      const next = await send().expect(201);
+      await pass(next.body.id, 120);
+      // Asking again works without looking at the old one first.
+      await send().expect(201);
+    });
+
+    it('never lets a shopper set the price, the times or the status', async () => {
+      const { send, open } = await shopper();
+      for (const extra of [
+        { pricing: { ...pilotOffer, dueMinor: 1 } },
+        { dueMinor: 0 },
+        { connectBy: '2030-01-01T00:00:00Z' },
+        { status: 'LIVE' },
+        { shopperId: randomUUID() },
+        { otherPurpose: 'Not for STUDY' },
+      ]) {
+        expectError(await send({ ...question, ...extra }), 422, 'INVALID_INPUT');
+      }
+      expectError(await send(question, 'not-a-key'), 422, 'INVALID_INPUT');
+      expect(await open()).toBeNull();
+    });
+
+    it("hides someone else's request", async () => {
+      const { body } = await (await shopper()).send().expect(201);
+      const stranger = await shopper();
+      expectError(await stranger.read(body.id), 404, 'NOT_FOUND');
+      expectError(await stranger.read(randomUUID()), 404, 'NOT_FOUND');
+      expectError(await stranger.read('not-an-id'), 422, 'INVALID_INPUT');
+      expect(await stranger.open()).toBeNull();
+      const signedOut = await server().get(`/v1/consultations/${body.id}`);
+      expectError(signedOut, 401, 'UNAUTHENTICATED');
+    });
+
+    it('needs a finished profile', async () => {
+      const { token } = accounts.signIn('unfinished@example.test');
+      const send = () =>
+        server()
+          .post('/v1/consultations')
+          .set('Authorization', `Bearer ${token}`)
+          .set('Idempotency-Key', randomUUID())
+          .send(question);
+      expectError(await send(), 403, 'PROFILE_INCOMPLETE');
+      await server().get('/v1/me').set('Authorization', `Bearer ${token}`).expect(200);
+      expectError(await send(), 403, 'PROFILE_INCOMPLETE');
+    });
+
+    it('is also protected by the database itself', async () => {
+      const [first, second, expert] = [await shopper(), await shopper(), await shopper()];
+      const one = (await first.send().expect(201)).body.id;
+      const two = (await second.send().expect(201)).body.id;
+      const change = (id: string, set: string) =>
+        query(`UPDATE app.consultations SET ${set} WHERE id = $1`, [id]);
+
+      const assign = `status = 'CONNECTING', expert_id = '${expert.id}'`;
+      await change(one, assign);
+      await expect(change(two, assign)).rejects.toMatchObject({
+        constraint: 'consultations_one_active_per_expert',
+      });
+      const copy = `INSERT INTO app.consultations
+          (shopper_id, request_key, model, purpose, question, pricing)
+        SELECT shopper_id, gen_random_uuid(), model, purpose, question, pricing
+        FROM app.consultations WHERE id = $1`;
+      await expect(query(copy, [one])).rejects.toMatchObject({
+        constraint: 'consultations_one_open_per_shopper',
+      });
+      for (const wrong of [
+        `pricing = pricing || '{"dueMinor": 100}'`,
+        `connect_by = connect_by + interval '1 minute'`,
+        `status = 'EXPIRED'`,
+        `status = 'CONNECTING'`,
+        `status = 'CONNECTING', expert_id = shopper_id`,
+      ]) {
+        await expect(change(two, wrong)).rejects.toMatchObject({ code: '23514' });
+      }
     });
   });
 });
