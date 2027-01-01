@@ -1,10 +1,10 @@
 import { type ComponentProps, type ReactNode, useId } from 'react';
 
 function Star() {
-  // Screen readers already say "required".
+  // Screen readers already say "required". The space keeps it on the same line as the last word.
   return (
     <span aria-hidden="true" className="text-red">
-      {' *'}
+      {'\u00a0*'}
     </span>
   );
 }
@@ -76,28 +76,31 @@ export function TextArea({
   );
 }
 
-// A few options, of which one can be chosen.
-export function Choices<Option extends string>({
+type Options<Option extends string> = Labelled & {
+  options: Record<Option, string>;
+  required?: boolean;
+  onChoose: (option: Option) => void;
+};
+
+// The buttons that Choices and ManyChoices share.
+function OptionGroup<Option extends string>({
+  many,
   label,
   options,
-  value,
+  isChosen,
   error,
   required = false,
   onChoose,
-}: Labelled & {
-  options: Record<Option, string>;
-  value: Option | null;
-  required?: boolean;
-  onChoose: (option: Option) => void;
-}) {
+}: Options<Option> & { many: boolean; isChosen: (option: Option) => boolean }) {
   const id = useId();
   return (
     <div className="mt-5">
+      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: both roles support these */}
       <div
-        role="radiogroup"
+        role={many ? 'group' : 'radiogroup'}
         aria-labelledby={`${id}-label`}
         tabIndex={-1}
-        aria-required={required}
+        aria-required={many ? undefined : required}
         aria-invalid={Boolean(error)}
         aria-describedby={`${id}-error`}
         className="group min-w-0"
@@ -113,9 +116,9 @@ export function Choices<Option extends string>({
               className="relative flex min-h-11.5 cursor-pointer items-center rounded-[14px] border-[1.5px] border-edge px-4 transition-colors duration-200 group-aria-invalid:border-red has-checked:border-green has-checked:bg-mint has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
             >
               <input
-                type="radio"
+                type={many ? 'checkbox' : 'radio'}
                 name={id}
-                checked={value === option}
+                checked={isChosen(option)}
                 onChange={() => onChoose(option)}
                 className="absolute inset-0 size-full cursor-pointer opacity-0"
               />
@@ -127,6 +130,22 @@ export function Choices<Option extends string>({
       <ErrorText id={`${id}-error`}>{error}</ErrorText>
     </div>
   );
+}
+
+// A few options, of which one can be chosen.
+export function Choices<Option extends string>({
+  value,
+  ...group
+}: Options<Option> & { value: Option | null }) {
+  return <OptionGroup many={false} isChosen={(option) => option === value} {...group} />;
+}
+
+// The same, but any number can be chosen. Choosing one again takes it away.
+export function ManyChoices<Option extends string>({
+  values,
+  ...group
+}: Options<Option> & { values: Option[] }) {
+  return <OptionGroup many isChosen={(option) => values.includes(option)} {...group} />;
 }
 
 // A box to tick, with its text beside it.

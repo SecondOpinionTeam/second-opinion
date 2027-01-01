@@ -172,9 +172,19 @@ docker compose exec workspace pnpm db:people
 
 It adds `shopper@`, `waiting@`, `expert@` and `admin@example.test`. Sign in as them the normal way, with the code from <http://localhost:54324>. There is no shortcut around the sign-in, so none can end up in the real app.
 
+## Becoming an expert
+
+The page is `/apply`, and its code is in `apps/web/src/features/experts`. It shows the form, or how the application is going.
+
+- People sign in first, so the draft belongs to someone and can be finished on another device.
+- `app.expert_applications` keeps one application per person. Sending it sets their expert status to `WAITING`.
+- An application can only be changed before it is sent, or after it was rejected.
+- Nobody can approve applications yet (#52). To try the other pages locally, change `expert_status` in `app.profiles` by hand. For `REJECTED`, also fill in `feedback` in `app.expert_applications`.
+- The expert terms are not written yet (#54). Don't accept real experts before they are.
+
 ## Shared look
 
-Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button` or `text-link`. Use `Field` for a box to type in, `TextArea` for longer text, `Choices` to pick one of a few options and `Checkbox` for a box to tick. They all show a red star when required, and their own error. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`; in a form, use `SubmitButton`. The animations, such as `animate-appear`, are in the same file. They take 0.2 seconds and switch off for people who turned movement off on their device.
+Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button` or `text-link`. Use `Field` for a box to type in, `TextArea` for longer text, `Choices` to pick one of a few options, `ManyChoices` to pick any number and `Checkbox` for a box to tick. They all show a red star when required, and their own error. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`; in a form, use `SubmitButton`. The animations, such as `animate-appear`, are in the same file. They take 0.2 seconds and switch off for people who turned movement off on their device.
 
 ## Database and accounts
 
