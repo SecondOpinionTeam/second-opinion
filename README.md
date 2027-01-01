@@ -118,7 +118,7 @@ browser -> website -> /v1/... -> backend -> database
 | `GET /v1/consultations/:id`  | One of the shopper's own requests                           |
 
 - **Sending twice is safe.** The page makes a new UUID for each request and sends it as `Idempotency-Key`. Trying again with the same key returns the first request. The same key with different details gets 409 `KEY_REUSED`.
-- **One open request.** A second one gets 409 `REQUEST_ALREADY_OPEN`. A request closes two minutes after it was made if nobody accepted it. For now, that happens when its shopper next reads or sends one.
+- **One open request.** A second one gets 409 `REQUEST_ALREADY_OPEN`. A request closes two minutes after it was made if no call has started. See [Timed work](#timed-work).
 - **The backend decides** the price, the times and the status. The database also refuses a price above zero, a longer deadline, a second open request for a shopper and a second active one for an expert.
 - **Private.** Someone else's request gets 404, the same as one that doesn't exist.
 
@@ -127,6 +127,16 @@ The form is at `/ask`, and its code is in `apps/web/src/features/ask`.
 - **Before signing in,** people can fill in the form. Sending it takes them to `/sign-in?next=ask` and back.
 - **The browser tab keeps the draft** through a refresh and the sign-in. Signing out or closing the tab clears it.
 - No expert can answer yet, so every request ends with "No expert is free right now".
+
+## Timed work
+
+Work that must happen at a certain time is a row in `app.jobs`, called a job. It is in the database, so a restart loses nothing. For now there is one kind: `EXPIRE_REQUEST` closes a request after two minutes.
+
+- The worker runs inside the backend and looks for due jobs every second. Several copies of the backend can run at once.
+- A worker reserves a job for 30 seconds. If it crashes, the reservation ends and another worker takes the job.
+- A job that fails is tried again after 2, 4, 8 and 16 seconds. After five tries its status is `FAILED`, and `last_error` and the backend's log say why.
+
+To add a kind, add it to `JobKind` in `apps/api/src/jobs/jobs.ts` and its action to `worker.ts`. Save the job with `jobs.add` in the same transaction as the change it belongs to. The action may run more than once and after things have changed, so it must check first.
 
 ## Signing in
 
