@@ -1,6 +1,7 @@
 import type { Consultation } from '@second-opinion/contracts/consultations';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
+import { myHome } from '../auth/role';
 import { readRequest } from './requests';
 
 const open: Consultation['status'][] = ['SEARCHING', 'CONNECTING', 'LIVE'];
@@ -67,7 +68,7 @@ export function RequestSent({
           </button>
         )}
       </div>
-      <Link href="/" className="text-link mt-2 self-center">
+      <Link href={myHome()} className="text-link mt-2 self-center">
         Go to home
       </Link>
     </main>

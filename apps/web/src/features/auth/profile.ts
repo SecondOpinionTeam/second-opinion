@@ -1,8 +1,11 @@
 import { nameSchema, type ProfileChange, profileSchema } from '@second-opinion/contracts/auth';
 import { callPrivate } from './accounts';
+import { rememberRole } from './role';
 
-export function readProfile() {
-  return callPrivate('/v1/me', profileSchema);
+export async function readProfile() {
+  const profile = await callPrivate('/v1/me', profileSchema);
+  rememberRole(profile);
+  return profile;
 }
 
 export function changeProfile(change: ProfileChange) {

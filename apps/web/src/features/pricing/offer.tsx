@@ -1,6 +1,7 @@
 'use client';
 
 import { pilotPricingSchema } from '@second-opinion/contracts/consultations';
+import { Bone } from '@second-opinion/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { callBackend } from '../../lib/backend';
 
@@ -34,7 +35,12 @@ export function Offer() {
   return (
     <p role="status" className="text-small">
       {offer === 'loading' ? (
-        'Checking the price…'
+        <>
+          <span className="sr-only">Checking the price…</span>
+          <span className="block animate-appear-late">
+            <Bone className="my-0.5 h-4 w-40" />
+          </span>
+        </>
       ) : (
         <>
           <strong className="font-semibold">Free.</strong> No card needed.

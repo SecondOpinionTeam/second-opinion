@@ -7,7 +7,9 @@
     "./back-button": "./src/back-button.tsx",
     "./field": "./src/field.tsx",
     "./header": "./src/header.tsx",
+    "./skeleton": "./src/skeleton.tsx",
     "./submit-button": "./src/submit-button.tsx",
+    "./text-button": "./src/text-button.tsx",
     "./theme.css": "./src/theme.css"
   },
   "peerDependencies": {

@@ -29,7 +29,7 @@ export const testPeople = [
   { email: 'admin@example.test', name: 'Test Admin', isAdmin: true, expertStatus: null },
 ];
 
-// Safe to repeat. It puts everyone back in their own role.
+// Safe to repeat. It puts everyone back in their own role, and the experts have applied.
 export async function addTestPeople(
   database: DataSource,
   createAccount: (email: string) => Promise<void>,
@@ -49,6 +49,26 @@ export async function addTestPeople(
          expert_status = excluded.expert_status,
          updated_at = now()`,
       [await find(email), name, isAdmin, expertStatus],
+    );
+    if (!expertStatus) continue;
+    await database.query(
+      `INSERT INTO app.expert_applications AS a
+         (person_id, experience, skills, earns_from_shop, shop_details, hours,
+          phone, terms_accepted_at, sent_at)
+       VALUES ($1, 'FROM_4', 'Used ThinkPads and Dells, battery and screen faults.', true,
+         'Repairs at a made-up shop', '{AFTERNOONS,EVENINGS}',
+         '+923000000000', now(), now())
+       ON CONFLICT (person_id) DO UPDATE SET
+         experience = excluded.experience,
+         skills = excluded.skills,
+         earns_from_shop = excluded.earns_from_shop,
+         shop_details = excluded.shop_details,
+         hours = excluded.hours,
+         phone = excluded.phone,
+         terms_accepted_at = excluded.terms_accepted_at,
+         sent_at = excluded.sent_at,
+         updated_at = now()`,
+      [await find(email)],
     );
   }
 }

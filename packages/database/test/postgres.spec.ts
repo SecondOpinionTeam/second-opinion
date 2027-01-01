@@ -284,6 +284,10 @@ it('makes admins by email and adds one test person for each role', async () => {
     // Running it again puts everyone back, without a second account.
     await addTestPeople(db, createAccount);
     expect((await people()).slice(0, 4)).toEqual(testPeople);
+    const [{ sent }] = await db.query(
+      'SELECT count(sent_at)::int AS sent FROM app.expert_applications',
+    );
+    expect(sent).toBe(testPeople.filter(({ expertStatus }) => expertStatus).length);
     expect(created).toHaveLength(testPeople.length + 1);
   });
 });

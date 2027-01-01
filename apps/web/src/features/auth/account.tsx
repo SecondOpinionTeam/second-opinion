@@ -3,13 +3,17 @@
 import { BackButton } from '@second-opinion/ui/back-button';
 import { ErrorText, Field } from '@second-opinion/ui/field';
 import { Header } from '@second-opinion/ui/header';
+import { Bone, FieldBones, Skeleton } from '@second-opinion/ui/skeleton';
 import { SubmitButton } from '@second-opinion/ui/submit-button';
+import { TextButton } from '@second-opinion/ui/text-button';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
-import { forgetDraft } from '../ask/draft';
-import { accounts, useSession } from './accounts';
+import { useSession } from './accounts';
 import { changeProfile, nameError, readProfile } from './profile';
+import { myHome } from './role';
 import { useForm } from './use-form';
+import { useSignOut } from './use-sign-out';
 import { useVisit } from './use-visit';
 
 export function Account() {
@@ -20,10 +24,11 @@ function Details() {
   const router = useRouter();
   const session = useSession();
   const [name, setName] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [failed, setFailed] = useState(false);
   const [saved, setSaved] = useState(false);
   const { form, busy, errors, run, clear } = useForm<'name'>();
-  const leaving = useForm<'form'>();
+  const leaving = useSignOut();
   const signedOut = session === null;
 
   useEffect(() => {
@@ -37,6 +42,7 @@ function Details() {
       .then((profile) => {
         if (left) return;
         // They left before giving a name. That step is on the sign-in page.
+        setIsAdmin(profile.isAdmin);
         if (profile.name) setName(profile.name);
         else router.replace('/sign-in');
       })
@@ -57,32 +63,34 @@ function Details() {
 
   function signOut() {
     setSaved(false);
-    leaving.run({}, 'form', async () => {
-      // Only this browser. Other devices stay signed in.
-      const { error } = await accounts().signOut({ scope: 'local' });
-      if (error) throw error;
-      forgetDraft();
-      // Loads the page completely, so nothing private stays in memory for the next person.
-      window.location.replace('/');
-    });
+    leaving.signOut();
   }
 
   return (
     <div className="flex min-h-dvh flex-col">
       <Header />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-3 pb-7 lg:pt-12">
-        <BackButton onClick={() => router.push('/')} />
+        <BackButton onClick={() => router.push(myHome())} />
         <h1 className="mt-2 text-title font-semibold">Your account</h1>
-        {session !== 'loading' && session && (
+        {session && (
           <dl className="mt-5">
             <dt className="text-small font-semibold">Email</dt>
-            <dd className="wrap-anywhere">{session.user.email}</dd>
+            <dd className="min-h-6 wrap-anywhere">
+              {session === 'loading' ? (
+                <Skeleton text="Loading your email…">
+                  <Bone className="h-6 w-52" />
+                </Skeleton>
+              ) : (
+                session.user.email
+              )}
+            </dd>
           </dl>
         )}
         {name === null && !failed && (
-          <p role="status" className="mt-5">
-            Loading your name…
-          </p>
+          <Skeleton text="Loading your name…">
+            <FieldBones />
+            <Bone shape="box" className="mt-5 h-13 w-full" />
+          </Skeleton>
         )}
         {failed && (
           <div className="mt-5">
@@ -128,15 +136,20 @@ function Details() {
             )}
           </form>
         )}
-        <ErrorText>{errors.form ?? leaving.errors.form}</ErrorText>
-        <button
-          type="button"
-          className="text-link mt-auto self-center lg:mt-5"
-          disabled={busy || leaving.busy}
+        <ErrorText>{errors.form ?? leaving.error}</ErrorText>
+        {isAdmin && (
+          <Link href="/admin/applications" className="text-link mt-5 self-start">
+            Expert applications
+          </Link>
+        )}
+        <TextButton
+          busy={leaving.busy}
+          disabled={busy}
           onClick={signOut}
+          className="mt-auto self-center lg:mt-5"
         >
           Sign out
-        </button>
+        </TextButton>
       </main>
     </div>
   );

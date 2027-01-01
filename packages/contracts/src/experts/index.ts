@@ -21,6 +21,16 @@ export const shopDetailsSchema = z
   .trim()
   .regex(/^\P{Cc}{1,200}$/u);
 
+// A Pakistani mobile number, typed the way people do: 0300 1234567, +92 300 1234567 or without
+// spaces. We always keep +923001234567.
+export const phoneSchema = z
+  .string()
+  .max(30)
+  .transform((typed) =>
+    typed.replace(/[\s()-]/g, '').replace(/^(?:(?:\+|00)?92)?0?(?=3\d{9}$)/, '+92'),
+  )
+  .pipe(z.string().regex(/^\+923\d{9}$/));
+
 // A draft may miss anything.
 export const applicationDraftSchema = z
   .strictObject({
@@ -29,6 +39,7 @@ export const applicationDraftSchema = z
     earnsFromShop: z.boolean().nullable(),
     shopDetails: shopDetailsSchema.nullable(),
     hours: hoursSchema,
+    phone: phoneSchema.nullable(),
   })
   .refine(({ earnsFromShop, shopDetails }) => earnsFromShop || shopDetails === null, {
     path: ['shopDetails'],
@@ -45,6 +56,7 @@ export const applicationSchema = z
     earnsFromShop: z.boolean(),
     shopDetails: shopDetailsSchema.nullable(),
     hours: hoursSchema.min(1),
+    phone: phoneSchema,
     acceptsTerms: z.literal(true),
   })
   .refine(({ earnsFromShop, shopDetails }) => earnsFromShop === (shopDetails !== null), {

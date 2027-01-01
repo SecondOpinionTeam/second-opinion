@@ -157,6 +157,8 @@ Everyone who signs up is a shopper. `app.profiles` also says whether someone is 
 - Put `@OnlyFor('ADMIN')` or `@OnlyFor('APPROVED_EXPERT')` above a backend route or a whole controller. Everyone else gets 403 `FORBIDDEN`. Without it, every signed-in person may use the route.
 - The backend looks the role up on every request, so taking it away works at once.
 - `GET /v1/me` includes the role, so pages know what to show. Nobody can change their own.
+- Everyone lands on their own home: admins at `/admin/applications`, approved and suspended experts at `/expert`, and everyone else at `/`. The browser remembers the role so that the wrong page doesn't flash by. In a screen, use `myHome()` from `apps/web/src/features/auth/role.ts` instead of `/`.
+- Experts can still ask for advice themselves, with "Ask another expert" on their own page. Admins can't.
 
 **Make someone an admin.** They must have an account first. Use `remove` instead of `add` to undo it. This is for local Supabase:
 
@@ -170,7 +172,7 @@ docker compose exec -e MIGRATION_DATABASE_URL=postgresql://postgres:postgres@hos
 docker compose exec workspace pnpm db:people
 ```
 
-It adds `shopper@`, `waiting@`, `expert@` and `admin@example.test`. Sign in as them the normal way, with the code from <http://localhost:54324>. There is no shortcut around the sign-in, so none can end up in the real app.
+It adds `shopper@`, `waiting@`, `expert@` and `admin@example.test`. The two experts get a made-up application. Sign in as them the normal way, with the code from <http://localhost:54324>. There is no shortcut around the sign-in, so none can end up in the real app.
 
 ## Becoming an expert
 
@@ -179,12 +181,16 @@ The page is `/apply`, and its code is in `apps/web/src/features/experts`. It sho
 - People sign in first, so the draft belongs to someone and can be finished on another device.
 - `app.expert_applications` keeps one application per person. Sending it sets their expert status to `WAITING`.
 - An application can only be changed before it is sent, or after it was rejected.
-- Nobody can approve applications yet (#52). To try the other pages locally, change `expert_status` in `app.profiles` by hand. For `REJECTED`, also fill in `feedback` in `app.expert_applications`.
+- Admins decide at `/admin/applications`, which has a link on their Account page. To everyone else it looks like a page that doesn't exist, but it is the backend that keeps them out.
+- `app.expert_decisions` records every decision: who, when, the status before and after, and the reason. Nobody can decide on their own application, and if two admins decide at once, only the first counts.
+- Admins see an expert's email and WhatsApp number. The number is in `app.expert_applications`. The email stays in Supabase's `auth.users`, so the backend's database account must be able to read that table.
+- An expert sees why they were rejected. Only admins see why someone was suspended.
+- Experts don't get an email about a decision yet. They see it at `/apply`.
 - The expert terms are not written yet (#54). Don't accept real experts before they are.
 
 ## Shared look
 
-Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button` or `text-link`. Use `Field` for a box to type in, `TextArea` for longer text, `Choices` to pick one of a few options, `ManyChoices` to pick any number and `Checkbox` for a box to tick. They all show a red star when required, and their own error. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`; in a form, use `SubmitButton`. The animations, such as `animate-appear`, are in the same file. They take 0.2 seconds and switch off for people who turned movement off on their device.
+Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button`, `second-button` or `text-link`. Use `Field` for a box to type in, `TextArea` for longer text, `Choices` to pick one of a few options, `ManyChoices` to pick any number and `Checkbox` for a box to tick. They all show a red star when required, and their own error. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`; in a form, use `SubmitButton`. While a page or list loads, show its shape in grey with `Skeleton` and `Bone`. While a button works, `SubmitButton` and `TextButton` show a spinner. The animations, such as `animate-appear`, are in the same file. They take 0.2 seconds and switch off for people who turned movement off on their device.
 
 ## Database and accounts
 

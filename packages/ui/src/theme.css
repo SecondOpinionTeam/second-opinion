@@ -34,6 +34,7 @@
   --animate-step-forward: step-forward 200ms ease-out;
   --animate-step-back: step-back 200ms ease-out;
   --animate-appear: appear 200ms ease-out;
+  --animate-appear-late: appear 200ms ease-out 200ms backwards;
   --animate-unfold: unfold 200ms ease-out;
 
   @keyframes step-forward {
@@ -97,9 +98,14 @@
   @apply flex min-h-13 w-full cursor-pointer items-center justify-center rounded-2xl bg-green px-5 text-center font-semibold text-white transition duration-200 hover:bg-green-dark active:scale-98;
 }
 
+/* An action that matters, next to or instead of the main one. */
+@utility second-button {
+  @apply flex min-h-13 w-full cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-edge bg-white px-5 text-center font-semibold transition duration-200 hover:bg-soft active:scale-98;
+}
+
 /* A box to type in. Use it through Field, which adds the label. */
 @utility text-field {
-  @apply h-13 w-full rounded-[14px] border-[1.5px] border-edge bg-white px-4 transition-colors duration-200 aria-invalid:border-red;
+  @apply h-13 w-full rounded-[14px] border-[1.5px] border-edge bg-white px-4 transition-colors duration-200 aria-invalid:border-red placeholder:text-edge;
 }
 
 /* Every other action. Tall enough to tap easily. */

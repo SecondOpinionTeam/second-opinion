@@ -14,6 +14,7 @@ import { forgetCodeStep, readCodeStep, rememberCodeStep } from './code-step';
 import { NewCode } from './new-code';
 import { nextPage } from './next-page';
 import { changeProfile, nameError, readProfile } from './profile';
+import { myHome } from './role';
 import { useForm } from './use-form';
 import { useSecondsLeft } from './use-seconds-left';
 import { useVisit } from './use-visit';
@@ -59,7 +60,7 @@ function Steps() {
   // When this email may have another code, if we had to refuse one.
   const [refusedUntil, setRefusedUntil] = useState(0);
   const minutesLeft = Math.ceil((useSecondsLeft(refusedUntil) ?? 0) / 60);
-  const { form, busy, errors, run, clear, clearAll } = useForm<
+  const { form, mainBusy, otherBusy, errors, run, clear, clearAll } = useForm<
     'name' | 'email' | 'terms' | 'code'
   >();
   const isNew = step === 'create' || step === 'name';
@@ -135,6 +136,14 @@ function Steps() {
     return 0;
   }
 
+  async function sendAgain() {
+    const tryAgainAt = await sendCode(start);
+    // Another browser used up the codes, so the countdown starts again.
+    if (tryAgainAt) setSent((last) => ({ ...last, nextAt: tryAgainAt }));
+    else setResent(true);
+    form.current?.querySelector('input')?.focus();
+  }
+
   async function checkCode() {
     // If the code was accepted but the next request failed, a second try must not use it again.
     const { data } = await accounts().getSession();
@@ -152,7 +161,7 @@ function Steps() {
       if (start !== 'create') return go('name');
       await changeProfile({ name, acceptsTerms: true });
     }
-    router.replace(nextPage() ?? '/');
+    router.replace(nextPage() ?? myHome());
   }
 
   function submit(event: FormEvent) {
@@ -175,7 +184,7 @@ function Steps() {
     if (step === 'name') {
       return run(checks, 'name', async () => {
         await changeProfile({ name, acceptsTerms: true });
-        router.replace(nextPage() ?? '/');
+        router.replace(nextPage() ?? myHome());
       });
     }
     run(checks, 'email', async () => {
@@ -205,7 +214,7 @@ function Steps() {
               forgetCodeStep();
               go(start, true);
             } else if (step === 'create') go('sign-in', true);
-            else router.push(nextPage() ?? '/');
+            else router.push(nextPage() ?? myHome());
           }}
         />
         <form
@@ -310,16 +319,9 @@ function Steps() {
                 />
                 <NewCode
                   allowedAt={sent.nextAt}
-                  disabled={busy}
-                  onSend={() =>
-                    run({}, 'code', async () => {
-                      const tryAgainAt = await sendCode(start);
-                      // Another browser used up the codes, so the countdown starts again.
-                      if (tryAgainAt) setSent((last) => ({ ...last, nextAt: tryAgainAt }));
-                      else setResent(true);
-                      form.current?.querySelector('input')?.focus();
-                    })
-                  }
+                  busy={otherBusy}
+                  disabled={mainBusy}
+                  onSend={() => run({}, 'code', sendAgain, 'other')}
                 />
                 {resent && (
                   <p role="status" className="animate-appear">
@@ -331,7 +333,7 @@ function Steps() {
 
             <ErrorText>{errors.form}</ErrorText>
             <div className="mt-auto flex flex-col items-center gap-2 pt-5 lg:mt-3">
-              <SubmitButton busy={busy} disabled={asksEmail && minutesLeft > 0}>
+              <SubmitButton busy={mainBusy} disabled={otherBusy || (asksEmail && minutesLeft > 0)}>
                 {buttons[step]}
               </SubmitButton>
               {step === 'sign-in' && (
