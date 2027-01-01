@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./disclosure": "./src/disclosure.tsx"
+    "./header": "./src/header.tsx",
+    "./theme.css": "./src/theme.css"
   },
   "peerDependencies": {
     "react": "^19.3.1"

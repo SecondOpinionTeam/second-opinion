@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="342" height="270" viewBox="0 0 342 270">
+<title>A shopper shows a laptop and an expert replies</title>
+<path d="M28 0h208a28 28 0 0 1 28 28v132a28 28 0 0 1-28 28H62l-34 26v-26A28 28 0 0 1 0 160V28A28 28 0 0 1 28 0z" fill="#E4F1EB"/>
+<g transform="translate(24 16) scale(1.02)">
+<rect x="30" y="14" width="140" height="92" rx="7" fill="#24342D"/>
+<rect x="36" y="20" width="128" height="80" rx="3" fill="#F7FBF9"/>
+<rect x="48" y="34" width="54" height="8" rx="4" fill="#0B5D4A"/>
+<rect x="48" y="50" width="92" height="6" rx="3" fill="#BFD6CB"/>
+<rect x="48" y="62" width="74" height="6" rx="3" fill="#BFD6CB"/>
+<path d="M30 106h140l20 34a5 5 0 0 1-4 7H14a5 5 0 0 1-4-7z" fill="#9FB3A9"/>
+<path d="M38 112h124l9 16H29z" fill="#6F857A"/>
+<rect x="82" y="132" width="36" height="8" rx="3" fill="#8AA095"/>
+</g>
+<path d="M188 116h126a28 28 0 0 1 28 28v72a28 28 0 0 1-28 28v26l-32-26h-94a28 28 0 0 1-28-28v-72a28 28 0 0 1 28-28z" fill="#FFFFFF"/>
+<path d="M194 122h120a22 22 0 0 1 22 22v72a22 22 0 0 1-22 22h-6v18l-24-18h-90a22 22 0 0 1-22-22v-72a22 22 0 0 1 22-22z" fill="#0B5D4A"/>
+<g transform="translate(174 131)">
+<path d="M8 104c2-26 18-36 42-36s40 10 42 36z" fill="#A9D3C1"/>
+<circle cx="50" cy="43" r="27" fill="#A9D3C1"/>
+<ellipse cx="50" cy="45" rx="17" ry="20" fill="#D9A47E"/>
+<circle cx="43.5" cy="45" r="1.9" fill="#14201B"/>
+<circle cx="56.5" cy="45" r="1.9" fill="#14201B"/>
+<path d="M44 54c3 3.5 9 3.5 12 0" fill="none" stroke="#14201B" stroke-width="1.9" stroke-linecap="round"/>
+</g>
+<circle cx="296" cy="180" r="21" fill="#FFFFFF"/>
+<path d="M286 180.5l7 7 13-14" fill="none" stroke="#0B5D4A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

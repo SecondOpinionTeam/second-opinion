@@ -1,14 +1,50 @@
-import { Disclosure } from '@second-opinion/ui/disclosure';
-import { Offer } from './pilot';
+import { Header } from '@second-opinion/ui/header';
+import Image from 'next/image';
+import Link from 'next/link';
+import picture from './home.svg';
+import { Offer } from './offer';
 
 export default function Home() {
   return (
-    <main className="mx-auto max-w-[40rem] space-y-4 px-4 py-6">
-      <h1 className="text-2xl font-bold leading-normal">Second Opinion</h1>
-      <p>Five-minute calls with laptop experts.</p>
-      <Offer />
-      <Disclosure label="Sign in">Sign-in and live calls aren’t available yet.</Disclosure>
-      <Disclosure label="For experts">Expert applications aren’t open yet.</Disclosure>
-    </main>
+    <div className="flex min-h-dvh flex-col">
+      <Header>
+        <Link href="/apply" className="text-link hidden lg:inline-flex">
+          Become an expert
+        </Link>
+        <Link href="/sign-in" className="text-link">
+          Sign in
+        </Link>
+      </Header>
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-5 pb-7 lg:max-w-310 lg:flex-row-reverse lg:items-center lg:gap-16 lg:px-8 lg:py-12">
+        <Image
+          src={picture}
+          alt="A shopper shows a laptop and an expert replies"
+          loading="eager"
+          className="h-auto w-full lg:min-w-0 lg:flex-1"
+        />
+        <div className="flex flex-1 flex-col lg:max-w-120 lg:flex-none">
+          <h1 className="mt-6 text-balance text-title font-semibold lg:mt-0 lg:text-display">
+            Get a second opinion before you buy
+          </h1>
+          <p className="mt-2 lg:mt-4 lg:text-heading/7">
+            Show the laptop to an independent expert on a{' '}
+            <span className="whitespace-nowrap">five-minute</span> call.
+            <span className="hidden lg:inline">
+              {' '}
+              They tell you what they’d check, and you decide.
+            </span>
+          </p>
+          <div className="mt-auto flex flex-col items-center gap-2 pt-5 lg:mt-7 lg:items-start lg:gap-3.5 lg:pt-0">
+            <Link href="/ask" className="main-button lg:w-70">
+              Ask an expert
+            </Link>
+            <Offer />
+            <Link href="/apply" className="text-link lg:hidden">
+              Become an expert
+            </Link>
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }
