@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./consultations": "./src/consultations/index.ts"
+    "./consultations": "./src/consultations/index.ts",
+    "./errors": "./src/errors/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

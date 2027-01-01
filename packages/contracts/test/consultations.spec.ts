@@ -7,8 +7,8 @@ import {
   nextSnapshotSchema,
   pilotOffer,
   pilotPricingSchema,
-  requestErrorSchema,
 } from '../src/consultations/index.ts';
+import { requestErrorSchema } from '../src/errors/index.ts';
 import {
   cancelled,
   completed,

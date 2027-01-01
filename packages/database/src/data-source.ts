@@ -1,6 +1,9 @@
 import 'reflect-metadata';
 import { DataSource, type MigrationInterface } from 'typeorm';
 
+// Import DataSource from here, so every package shares the same copy of TypeORM.
+export { DataSource };
+
 export const appSchema = 'app';
 export const historySchema = 'app_migrations';
 export type MigrationClass = new () => MigrationInterface;

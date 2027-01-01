@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import { requestErrorSchema } from '../../../packages/contracts/src/errors';
 import { searching } from '../../../packages/contracts/test/fixtures';
 
 const offerPath = '/v1/pilot-offer';
@@ -55,6 +56,17 @@ test('serves the public pilot offer and a standalone manifest with usable icons'
     const png = await image.body();
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size]);
   }
+});
+
+test('passes /v1 requests on to the backend, errors included', async ({ page }) => {
+  const shown = page.waitForResponse(offerPath);
+  await page.goto('/');
+  expect((await shown).status()).toBe(200);
+  await expect(priceOffer(page)).toBeVisible();
+
+  const missing = await page.request.get('/v1/nothing-here?secret=1');
+  expect(missing.status()).toBe(404);
+  expect(requestErrorSchema.parse(await missing.json()).code).toBe('NOT_FOUND');
 });
 
 for (const width of [320, 390, 768, 1360]) {

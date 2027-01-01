@@ -24,8 +24,12 @@
     "@nestjs/common": "12.7.6",
     "@nestjs/core": "12.7.6",
     "@nestjs/platform-express": "12.7.6",
+    "@nestjs/throttler": "6.8.0",
+    "@second-opinion/contracts": "workspace:*",
+    "@second-opinion/database": "workspace:*",
     "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2"
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@nestjs/cli": "12.1.0",

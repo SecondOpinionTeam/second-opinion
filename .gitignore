@@ -16,6 +16,7 @@ playwright-report/
 *.log
 .DS_Store
 .idea/
+.claude/
 /.local-backup/
 
 # Local framework templates and generated files
