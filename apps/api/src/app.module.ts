@@ -6,6 +6,7 @@ import { Accounts } from './auth/accounts.js';
 import { CodeLimit, codeLimitRows } from './auth/code-limit.js';
 import { MeController } from './auth/me.controller.js';
 import { Profiles, profileRows } from './auth/profiles.js';
+import { RoleGuard } from './auth/role.guard.js';
 import { SignInController } from './auth/sign-in.controller.js';
 import { SignedInGuard } from './auth/signed-in.guard.js';
 import { consultationRows } from './consultations/consultation-rows.js';
@@ -56,9 +57,10 @@ export function appModule(settings: Settings): DynamicModule {
           settings.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
         ),
       },
-      // These run in this order on every request: first the limit, then the sign-in check.
+      // These run in this order on every request: the limit, the sign-in check, then the role.
       { provide: APP_GUARD, useClass: ThrottlerGuard },
       { provide: APP_GUARD, useClass: SignedInGuard },
+      { provide: APP_GUARD, useClass: RoleGuard },
     ],
   };
 }

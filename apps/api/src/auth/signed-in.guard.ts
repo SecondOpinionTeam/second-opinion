@@ -17,7 +17,7 @@ const PUBLIC = 'public';
 // Opens a route to people who are not signed in. Every other route is private.
 export const Public = () => SetMetadata(PUBLIC, true);
 
-function personOf(context: ExecutionContext): Person {
+export function personOf(context: ExecutionContext): Person {
   const { person } = context.switchToHttp().getRequest<SignedInRequest>();
   if (!person) throw new Error('Only private routes know who is signed in');
   return person;

@@ -17,7 +17,8 @@ it.each([
   { name: 'Ayesha\u0000' },
   { name: null },
   { name: 'Ayesha', acceptsTerms: false },
-  { name: 'Ayesha', role: 'admin' },
+  { name: 'Ayesha', isAdmin: true },
+  { name: 'Ayesha', expertStatus: 'APPROVED' },
 ])('refuses %j', (change) => {
   expect(profileChangeSchema.safeParse(change).success).toBe(false);
 });

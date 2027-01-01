@@ -10,10 +10,19 @@ export const profileRows = new EntitySchema<ProfileRow>({
   columns: {
     id: { type: 'uuid', primary: true },
     name: { type: 'text', nullable: true },
+    isAdmin: { name: 'is_admin', type: 'boolean', default: false },
+    expertStatus: { name: 'expert_status', type: 'text', nullable: true },
     termsAcceptedAt: { name: 'terms_accepted_at', type: 'timestamptz', nullable: true },
     // TypeORM sets this by itself on every change.
     updatedAt: { name: 'updated_at', type: 'timestamptz', updateDate: true },
   },
+});
+
+const profileOf = ({ id, name, isAdmin, expertStatus }: ProfileRow): Profile => ({
+  id,
+  name,
+  isAdmin,
+  expertStatus,
 });
 
 @Injectable()
@@ -21,17 +30,17 @@ export class Profiles {
   constructor(private readonly database: DataSource) {}
 
   async read(id: string): Promise<Profile> {
-    const { name } = await this.findOrCreate(id);
-    return { id, name };
+    return profileOf(await this.findOrCreate(id));
   }
 
   async change(id: string, { name, acceptsTerms }: ProfileChange): Promise<Profile> {
-    const { termsAcceptedAt } = await this.findOrCreate(id);
+    const row = await this.findOrCreate(id);
+    const { termsAcceptedAt } = row;
     if (!termsAcceptedAt && !acceptsTerms) {
       throw new UnprocessableEntityException({ code: 'TERMS_NOT_ACCEPTED' });
     }
     await this.rows.update(id, { name, termsAcceptedAt: termsAcceptedAt ?? new Date() });
-    return { id, name };
+    return profileOf({ ...row, name });
   }
 
   private get rows() {

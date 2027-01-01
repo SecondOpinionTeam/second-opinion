@@ -23,6 +23,8 @@
     "db:up": "pnpm --filter @second-opinion/database run db up",
     "db:down": "pnpm --filter @second-opinion/database run db down",
     "db:seed": "pnpm --filter @second-opinion/database run db seed",
+    "db:people": "pnpm --filter @second-opinion/database run db people",
+    "admin": "pnpm --filter @second-opinion/database run db admin",
     "test:e2e": "pnpm -r run test:e2e",
     "test:shell": "playwright test --config tests/e2e/shell/playwright.config.ts",
     "build": "pnpm -r run build",

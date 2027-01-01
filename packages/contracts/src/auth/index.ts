@@ -20,11 +20,18 @@ export const nameSchema = z
   .trim()
   .regex(/^\P{Cc}{3,60}$/u);
 
-// What GET /me returns. The name is empty until a new person fills it in.
-// The email is not here: the accounts service keeps it.
+export const expertStatusSchema = z.enum(['WAITING', 'APPROVED', 'REJECTED', 'SUSPENDED']);
+
+export type ExpertStatus = z.infer<typeof expertStatusSchema>;
+
+// What GET /me returns. The name is empty until a new person fills it in, and the expert status
+// until they apply. Pages may use the role to decide what to show, but only the backend decides
+// what is allowed. The email is not here: the accounts service keeps it.
 export const profileSchema = z.strictObject({
   id: z.uuid(),
   name: nameSchema.nullable(),
+  isAdmin: z.boolean(),
+  expertStatus: expertStatusSchema.nullable(),
 });
 
 export type Profile = z.infer<typeof profileSchema>;

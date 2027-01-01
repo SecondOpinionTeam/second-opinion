@@ -9,6 +9,7 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { type MigrationClass, migrationSource } from '../src/data-source.ts';
 import { loadMigrations, migrate, migrationStatus } from '../src/migrations.ts';
+import { addTestPeople, setAdmin, testPeople } from '../src/people.ts';
 
 // This suite never reads DATABASE_URL, MIGRATION_DATABASE_URL or Supabase settings.
 // Each run owns a new database, even if another test is running on the same service.
@@ -243,5 +244,46 @@ it('stops on a late migration and accepts it after the unpublished change is ret
       name: AddExample9000000000002.name,
       applied: true,
     });
+  });
+});
+
+it('makes admins by email and adds one test person for each role', async () => {
+  await withDatabase(await loadMigrations(), async (db) => {
+    await migrate(db, 'up');
+    // Synthetic stand-in for the accounts that Supabase keeps.
+    await db.query('CREATE SCHEMA auth');
+    await db.query('CREATE TABLE auth.users (id uuid DEFAULT gen_random_uuid(), email text)');
+    const created: string[] = [];
+    const createAccount = async (email: string) => {
+      created.push(email);
+      await db.query('INSERT INTO auth.users (email) VALUES ($1)', [email]);
+    };
+    const people = () =>
+      db.query(`SELECT u.email, p.name, p.is_admin AS "isAdmin", p.expert_status AS "expertStatus"
+        FROM app.profiles p JOIN auth.users u USING (id) ORDER BY p.created_at`);
+
+    await addTestPeople(db, createAccount);
+    expect(await people()).toEqual(testPeople);
+
+    await setAdmin(db, ' Shopper@Example.test ', true);
+    await setAdmin(db, 'admin@example.test', false);
+    expect((await people()).map((p: { isAdmin: boolean }) => p.isAdmin)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    // Someone who never signed up, and someone who hasn't given a name yet.
+    await createAccount('unfinished@example.test');
+    await db.query(`INSERT INTO app.profiles (id)
+      SELECT id FROM auth.users WHERE email = 'unfinished@example.test'`);
+    for (const email of ['nobody@example.test', 'unfinished@example.test', '%']) {
+      await expect(setAdmin(db, email, true)).rejects.toThrow(/must create one first/);
+    }
+
+    // Running it again puts everyone back, without a second account.
+    await addTestPeople(db, createAccount);
+    expect((await people()).slice(0, 4)).toEqual(testPeople);
+    expect(created).toHaveLength(testPeople.length + 1);
   });
 });
