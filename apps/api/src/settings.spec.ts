@@ -6,6 +6,9 @@ const others = {
   SUPABASE_INTERNAL_URL: 'http://accounts:54321',
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'public-key',
   CODE_LIMIT_SECRET: 'a-secret-of-at-least-32-characters',
+  EMAIL_HOOK_SECRET: 'dGVzdC1zZWNyZXQtb2YtYXQtbGVhc3QtMzItYnl0ZXM=',
+  SMTP_URL: 'smtp://localhost:2525',
+  EMAIL_FROM: 'Second Opinion <codes@example.test>',
 };
 
 describe('readSettings', () => {

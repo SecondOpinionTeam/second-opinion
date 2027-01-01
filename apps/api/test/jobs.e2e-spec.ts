@@ -7,7 +7,8 @@ import { appModule } from '../src/app.module.js';
 import { Consultations } from '../src/consultations/consultations.js';
 import { Jobs, mostTries } from '../src/jobs/jobs.js';
 import { Worker } from '../src/jobs/worker.js';
-import { createTestDatabase, testDatabaseUrl } from './database.js';
+import { hookSecret } from './accounts.js';
+import { appDatabaseUrl, createTestDatabase, openTestDatabase } from './database.js';
 
 const database = 'jobs_test';
 const question = { model: 'ThinkPad T480', purpose: 'STUDY', question: 'Is it fair?' } as const;
@@ -17,17 +18,22 @@ describe('timed jobs', () => {
   let jobs: Jobs;
   let consultations: Consultations;
   let worker: Worker;
-  const query = (sql: string, values: unknown[] = []) => app.get(DataSource).query(sql, values);
+  // Prepares and checks things the app's own account can't.
+  let owner: DataSource;
+  const query = (sql: string, values: unknown[] = []) => owner.query(sql, values);
 
   // The worker doesn't start by itself here, so each test decides when it looks for jobs.
   async function startBackend() {
     const module = await Test.createTestingModule({
       imports: [
         appModule({
-          DATABASE_URL: testDatabaseUrl(database),
+          DATABASE_URL: appDatabaseUrl(database),
           SUPABASE_INTERNAL_URL: 'http://127.0.0.1:1',
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'test-key',
           CODE_LIMIT_SECRET: 'test-secret-of-at-least-32-characters',
+          EMAIL_HOOK_SECRET: hookSecret,
+          SMTP_URL: 'smtp://127.0.0.1:1',
+          EMAIL_FROM: 'codes@example.test',
           PORT: 4000,
         }),
       ],
@@ -39,7 +45,11 @@ describe('timed jobs', () => {
     worker = app.get(Worker);
   }
 
-  beforeAll(() => createTestDatabase(database));
+  beforeAll(async () => {
+    await createTestDatabase(database);
+    owner = await openTestDatabase(database);
+  });
+  afterAll(() => owner.destroy());
   beforeEach(startBackend);
   afterEach(async () => {
     await query('TRUNCATE app.jobs, app.consultations, app.profiles CASCADE');
@@ -121,7 +131,7 @@ describe('timed jobs', () => {
     const expire = vi.spyOn(consultations, 'expire');
     const workers = Array.from({ length: 8 }, () => new Worker(jobs, consultations));
     await Promise.all(workers.map((one) => one.runDueJobs()));
-    expect(expire.mock.calls.flat().sort()).toEqual([...ids].sort());
+    expect(expire.mock.calls.map(([, id]) => id).sort()).toEqual([...ids].sort());
     for (const id of ids) expect(await jobOf(id)).toMatchObject({ status: 'DONE', tries: 1 });
   });
 
@@ -139,13 +149,61 @@ describe('timed jobs', () => {
     await pass(id, 30);
     const second = await jobs.reserve();
     // The first one turns out to be alive after all. It can't touch the job any more.
-    await jobs.finish(abandoned);
+    const late = vi.fn(async () => {});
+    await jobs.complete(abandoned, late);
+    expect(late).not.toHaveBeenCalled();
     await jobs.fail(abandoned, 'too late');
     expect(await jobOf(id)).toMatchObject({ status: 'WAITING', reservation: second?.reservation });
     await pass(id, 30);
     await worker.runDueJobs();
     expect(await requestOf(id)).toEqual(expired);
     expect(await jobOf(id)).toMatchObject({ status: 'DONE', tries: 3 });
+  });
+
+  it('lets a slow worker finish, and nobody else does the same job meanwhile', async () => {
+    const id = await ask();
+    await pass(id, 121);
+    const job = await jobs.reserve();
+    if (!job) throw new Error('Nothing to reserve');
+    // Its 30 seconds are over, but it is still working.
+    await pass(id, 31);
+    const expire = vi.spyOn(consultations, 'expire');
+    let goOn = () => {};
+    const slow = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    const started = vi.fn();
+    const first = jobs.complete(job, async (manager) => {
+      started();
+      await slow;
+      await consultations.expire(manager, id);
+    });
+    await expect.poll(() => started.mock.calls.length).toBe(1);
+    await new Worker(jobs, consultations).runDueJobs();
+    expect(expire).not.toHaveBeenCalled();
+    expect(await jobOf(id)).toMatchObject({ status: 'WAITING', tries: 1 });
+
+    goOn();
+    await first;
+    expect(expire).toHaveBeenCalledOnce();
+    expect(await requestOf(id)).toEqual(expired);
+    expect(await jobOf(id)).toMatchObject({ status: 'DONE', tries: 1, reservation: null });
+  });
+
+  it('undoes a change when its job fails halfway', async () => {
+    const id = await ask();
+    await pass(id, 121);
+    const expire = consultations.expire.bind(consultations);
+    vi.spyOn(consultations, 'expire').mockImplementationOnce(async (manager, request) => {
+      await expire(manager, request);
+      throw new Error('stopped halfway');
+    });
+    await worker.runDueJobs();
+    expect(await requestOf(id)).toMatchObject({ status: 'SEARCHING', revision: 1 });
+    expect(await jobOf(id)).toMatchObject({ status: 'WAITING', last_error: 'stopped halfway' });
+    await pass(id, 2);
+    await worker.runDueJobs();
+    expect(await requestOf(id)).toEqual(expired);
   });
 
   it('never closes a live call, and ends one that did not connect in time', async () => {

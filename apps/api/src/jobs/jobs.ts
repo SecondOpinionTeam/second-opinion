@@ -75,8 +75,25 @@ export class Jobs {
     });
   }
 
-  async finish(job: JobRow): Promise<void> {
-    await this.release(job, { status: 'DONE', lastError: null });
+  // Does the work and marks the job as done together, or neither. The job stays locked until then,
+  // so no other worker can take it, however long the work waits. A worker whose reservation ended,
+  // and whose job another one took, does nothing.
+  async complete(job: JobRow, work: (manager: EntityManager) => Promise<void>): Promise<void> {
+    await this.database.transaction(async (manager) => {
+      const rows = manager.getRepository(jobRows);
+      const isOurs = await rows.findOne({
+        where: { id: job.id, reservation: job.reservation ?? undefined },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!isOurs) return;
+      await work(manager);
+      await rows.update(job.id, {
+        status: 'DONE',
+        lastError: null,
+        reservation: null,
+        reservedUntil: null,
+      });
+    });
   }
 
   // Tries again after 2, 4, 8 and 16 seconds, then gives up. Returns whether it gave up.
@@ -85,22 +102,13 @@ export class Jobs {
     const next = gaveUp
       ? { status: 'FAILED' as const }
       : { runAt: () => `now() + interval '${2 ** job.tries} seconds'` };
-    await this.release(job, { ...next, lastError: reason.slice(0, 500) });
+    // Does nothing if the reservation ended and another worker has the job now.
+    await this.database
+      .getRepository(jobRows)
+      .update(
+        { id: job.id, reservation: job.reservation ?? undefined },
+        { ...next, lastError: reason.slice(0, 500), reservation: null, reservedUntil: null },
+      );
     return gaveUp;
-  }
-
-  // Does nothing if the reservation ended and another worker has the job now.
-  private async release(
-    { id, reservation }: JobRow,
-    change: Parameters<ReturnType<typeof this.rows>['update']>[1],
-  ) {
-    await this.rows().update(
-      { id, reservation: reservation ?? undefined },
-      { ...change, reservation: null, reservedUntil: null },
-    );
-  }
-
-  private rows() {
-    return this.database.getRepository(jobRows);
   }
 }

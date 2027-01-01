@@ -39,7 +39,8 @@ export function ApplicationForm({
   const router = useRouter();
   const [answers, setAnswers] = useState(() => answersFrom(application.answers));
   const [agreed, setAgreed] = useState(false);
-  const [saved, setSaved] = useState(false);
+  // What the backend has. Someone may type on while it is being saved.
+  const [savedAnswers, setSavedAnswers] = useState<Answers | null>(null);
   const { form, mainBusy, otherBusy, errors, run, clear } = useForm<
     keyof Answers | 'terms' | 'form'
   >();
@@ -47,7 +48,6 @@ export function ApplicationForm({
 
   function change<Name extends keyof Answers>(name: Name, to: Answers[Name]) {
     clear(name);
-    setSaved(false);
     setAnswers((now) => ({ ...now, [name]: to }));
   }
 
@@ -63,7 +63,7 @@ export function ApplicationForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    setSaved(false);
+    setSavedAnswers(null);
     const terms = agreed ? undefined : 'Tick the box to agree.';
     run({ ...problemsIn(answers), terms }, 'form', () =>
       orShowSent(async () => onSent(await sendApplication(applicationFrom(answers)))),
@@ -71,11 +71,11 @@ export function ApplicationForm({
   }
 
   function save() {
-    setSaved(false);
+    setSavedAnswers(null);
     const saving = () =>
       orShowSent(async () => {
         await saveDraft(draftFrom(answers));
-        setSaved(true);
+        setSavedAnswers(answers);
       });
     run(draftProblems(answers), 'form', saving, 'other');
   }
@@ -195,8 +195,13 @@ export function ApplicationForm({
           <div className="lg:flex-1">
             <ErrorText>{errors.form}</ErrorText>
             <p role="status" className="text-small font-semibold text-green">
-              {saved && 'Saved. You can close this page and finish later.'}
+              {savedAnswers === answers && 'Saved. You can close this page and finish later.'}
             </p>
+            {savedAnswers && savedAnswers !== answers && (
+              <p role="status" className="text-small">
+                Your latest changes aren’t saved yet.
+              </p>
+            )}
           </div>
           <div className="mt-3 flex flex-col items-center gap-2 lg:mt-0 lg:w-70">
             <SubmitButton busy={mainBusy} disabled={otherBusy}>

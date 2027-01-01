@@ -13,11 +13,13 @@ const messages: Record<string, string> = {
   over_request_rate_limit: 'Too many tries. Please wait a few minutes.',
   validation_failed: 'Check the email address.',
   email_address_invalid: 'Check the email address.',
+  EMAIL_NOT_SENT: 'We couldn’t send the email. Please try again in a moment.',
 };
 
 function explain(error: unknown): string | undefined {
   if (isAuthApiError(error)) return messages[error.code ?? ''];
-  if (!(error instanceof BackendError) || !error.waitSeconds) return;
+  if (!(error instanceof BackendError)) return;
+  if (!error.waitSeconds) return messages[error.code];
   return `Too many tries. Please wait ${waitText(error.waitSeconds)}.`;
 }
 

@@ -86,6 +86,30 @@ test('saves a draft, finishes it later and sends it', async ({ page }) => {
   await expect(checking(page)).toBeVisible();
 });
 
+test('says saved only for what was really saved', async ({ page }) => {
+  await startApplying(page, 'Dania');
+  await skills(page).fill('Old text');
+  let release = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/v1/me/application', async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  await button(page, 'Save and finish later').click();
+  await skills(page).fill('New text');
+  release();
+  await expect(page.getByText('Your latest changes aren’t saved yet.')).toBeVisible();
+  await expect(page.getByText('Saved. You can close this page')).toBeHidden();
+
+  await button(page, 'Save and finish later').click();
+  await expect(page.getByText('Saved. You can close this page')).toBeVisible();
+  await expect(page.getByText('Your latest changes aren’t saved yet.')).toBeHidden();
+  await page.reload();
+  await expect(skills(page)).toHaveValue('New text');
+});
+
 test('says what is missing and sends nothing', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await startApplying(page, 'Hira');

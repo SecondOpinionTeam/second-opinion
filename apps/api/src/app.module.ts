@@ -2,17 +2,20 @@ import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { DataSource } from '@second-opinion/database';
+import { Webhook } from 'standardwebhooks';
 import { Accounts } from './auth/accounts.js';
 import { CodeLimit, codeLimitRows } from './auth/code-limit.js';
 import { MeController } from './auth/me.controller.js';
 import { accountRows, Profiles, profileRows } from './auth/profiles.js';
 import { RoleGuard } from './auth/role.guard.js';
+import { SendEmailController } from './auth/send-email.controller.js';
 import { SignInController } from './auth/sign-in.controller.js';
 import { SignedInGuard } from './auth/signed-in.guard.js';
 import { consultationRows } from './consultations/consultation-rows.js';
 import { ConsultationsController } from './consultations/consultations.controller.js';
 import { Consultations } from './consultations/consultations.js';
 import { DatabaseModule } from './database.module.js';
+import { Mailer } from './email/mailer.js';
 import { ApplicationsController } from './experts/applications.controller.js';
 import { Applications, applicationRows } from './experts/applications.js';
 import { DecisionsController } from './experts/decisions.controller.js';
@@ -49,6 +52,7 @@ export function appModule(settings: Settings): DynamicModule {
       HealthController,
       PilotOfferController,
       SignInController,
+      SendEmailController,
       MeController,
       ConsultationsController,
       ApplicationsController,
@@ -66,6 +70,8 @@ export function appModule(settings: Settings): DynamicModule {
         useFactory: (database: DataSource) => new CodeLimit(database, settings.CODE_LIMIT_SECRET),
         inject: [DataSource],
       },
+      { provide: Mailer, useValue: new Mailer(settings.SMTP_URL, settings.EMAIL_FROM) },
+      { provide: Webhook, useValue: new Webhook(settings.EMAIL_HOOK_SECRET) },
       {
         provide: Accounts,
         useValue: new Accounts(

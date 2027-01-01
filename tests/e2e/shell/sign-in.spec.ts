@@ -157,13 +157,12 @@ test('makes people wait before asking for another code', async ({ context, page:
 test('counts down the minutes when an hour of codes is used up', async ({ page }) => {
   await page.clock.install();
   await page.goto('/sign-in');
-  // Answers like the backend does after three codes, with 2 minutes and 5 seconds to go.
-  await page.route('**/v1/sign-in/codes', (route) =>
-    route.fulfill({
-      status: 429,
-      headers: { 'Retry-After': '125' },
-      json: { status: 429, code: 'TOO_MANY_CODES', requestId: crypto.randomUUID() },
-    }),
+  // Answers like after three codes, with 2 minutes and 5 seconds to go.
+  await page.route('**/auth/v1/otp**', (route) =>
+    route.fulfill({ status: 429, json: { code: 429, msg: 'TOO_MANY_CODES' } }),
+  );
+  await page.route('**/v1/sign-in/codes/wait', (route) =>
+    route.fulfill({ json: { waitSeconds: 125 } }),
   );
   const email = page.getByLabel('Email');
   await email.fill('used-up@example.test');
@@ -246,4 +245,38 @@ test('forgets the email once its code is too old', async ({ page }) => {
   await page.reload();
   await expect(heading(page, 'Sign in with your email')).toBeVisible();
   await expect(page.getByLabel('Email')).toHaveValue('');
+});
+
+test('says when the email could not be sent, and lets the person try again', async ({ page }) => {
+  await page.goto('/sign-in');
+  const email = page.getByLabel('Email');
+  await email.fill(`refused-${crypto.randomUUID()}@example.test`);
+  for (let i = 0; i < 2; i++) {
+    await button(page, 'Send code').click();
+    await expect(email).toHaveAccessibleDescription(/We couldn’t send the email/);
+    await expect(button(page, 'Send code')).toBeEnabled();
+  }
+  await email.fill(`fine-${crypto.randomUUID()}@example.test`);
+  await button(page, 'Send code').click();
+  await expect(heading(page, 'Check your email')).toBeVisible();
+});
+
+test('still shows the right wait after the page loads again', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill('used-up-later@example.test');
+  await button(page, 'Send code').click();
+  await expect(heading(page, 'Check your email')).toBeVisible();
+  // Meanwhile, another device used up the other two codes.
+  await queryTestDatabase(
+    database,
+    `UPDATE app.code_limits SET sent_at = ARRAY[now() - interval '50 minutes',
+       now() - interval '40 minutes', now() - interval '30 minutes']`,
+  );
+  await page.clock.fastForward('01:01');
+  await button(page, 'Send a new code').click();
+  const wait = page.getByText('You can send a new code in 10 minutes.');
+  await expect(wait).toBeVisible();
+  await page.reload();
+  await expect(wait).toBeVisible();
 });

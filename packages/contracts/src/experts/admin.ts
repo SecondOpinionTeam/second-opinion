@@ -17,13 +17,14 @@ const nextStatuses: Record<ExpertStatus, ExpertStatus[]> = {
   REJECTED: [],
 };
 
-// "from" and "sentAt" say what the admin was looking at, so nobody decides on something that has
-// changed since.
+// "from", "sentAt" and "lastDecisionId" say what the admin was looking at, so nobody decides on
+// something that has changed since. The status alone isn't enough: it can change and change back.
 export const decisionRequestSchema = z
   .strictObject({
     from: expertStatusSchema,
     to: expertStatusSchema,
     sentAt: z.iso.datetime().nullable(),
+    lastDecisionId: z.uuid().nullable(),
     reason: reasonSchema.nullable(),
   })
   .refine(({ from, to }) => nextStatuses[from].includes(to), {

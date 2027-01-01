@@ -1,4 +1,5 @@
 import { seed } from '../seeds/index.ts';
+import { setAppLogin } from './app-account.ts';
 import { type DataSource, migrationSource } from './data-source.ts';
 import { createMigration, loadMigrations, migrate, migrationStatus } from './migrations.ts';
 import {
@@ -36,6 +37,12 @@ async function run([command, ...args]: string[]) {
     console.log(`${email} is ${change === 'add' ? 'now' : 'no longer'} an admin`);
     return;
   }
+  if (command === 'login' && !args.length) {
+    const { MIGRATION_DATABASE_URL, DATABASE_URL } = process.env;
+    await withDatabase(MIGRATION_DATABASE_URL, (db) => setAppLogin(db, DATABASE_URL));
+    console.log('The app can connect with the account in DATABASE_URL');
+    return;
+  }
   if (command === 'people' && !args.length) {
     await withDatabase(localDatabase, (db) => addTestPeople(db, createLocalAccount));
     for (const { email, name } of testPeople) console.log(`${name}: ${email}`);
@@ -46,7 +53,7 @@ async function run([command, ...args]: string[]) {
   }
   if (args.length || (command !== 'status' && command !== 'up' && command !== 'down')) {
     throw new Error(
-      'Expected create <PascalCaseName>, status, up, down, seed, people or admin add|remove <email>',
+      'Expected create <PascalCaseName>, status, up, down, login, seed, people or admin add|remove <email>',
     );
   }
 

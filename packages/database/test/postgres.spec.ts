@@ -7,7 +7,8 @@ import {
   Table,
 } from 'typeorm';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { type MigrationClass, migrationSource } from '../src/data-source.ts';
+import { setAppLogin } from '../src/app-account.ts';
+import { applicationSource, type MigrationClass, migrationSource } from '../src/data-source.ts';
 import { loadMigrations, migrate, migrationStatus } from '../src/migrations.ts';
 import { addTestPeople, setAdmin, testPeople } from '../src/people.ts';
 
@@ -60,6 +61,7 @@ async function withDatabase(
   const db = await migrationSource(baseUrl + database, migrations).initialize();
   const runner = db.createQueryRunner();
   try {
+    await addAccountsTable(runner);
     await check(db, runner);
   } finally {
     await runner.release();
@@ -76,6 +78,13 @@ function exampleTable(schema: string, name: string) {
       { name: 'email', type: 'text', isUnique: true },
     ],
   });
+}
+
+// Synthetic stand-in for the accounts that Supabase keeps. Our migrations read from it.
+async function addAccountsTable(runner: QueryRunner) {
+  await runner.createSchema('auth', true);
+  await runner.query(`CREATE TABLE IF NOT EXISTS auth.users
+    (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE)`);
 }
 
 // These classes are test-only and never discovered by the CLI.
@@ -103,17 +112,16 @@ it('reverses and reapplies the full history without touching auth', async () => 
   const names = migrations.map((m) => m.name);
   const marker = { id: 1, email: 'protected@example.test' };
   await withDatabase(migrations, async (db, runner) => {
-    // Synthetic stand-in. Never connect to or alter a Supabase-managed database.
-    await runner.createSchema('auth', false);
-    await runner.createTable(exampleTable('auth', 'users'));
-    await runner.manager.createQueryBuilder().insert().into('auth.users').values(marker).execute();
+    // Never connect to or alter a Supabase-managed database.
+    const account = { ...marker, id: randomUUID() };
+    await runner.manager.createQueryBuilder().insert().into('auth.users').values(account).execute();
     const assertAuthUnchanged = async () => {
       const rows = await runner.manager
         .createQueryBuilder()
         .select(['u.id AS id', 'u.email AS email'])
         .from('auth.users', 'u')
         .getRawMany();
-      expect(rows).toEqual([marker]);
+      expect(rows).toEqual([account]);
     };
     const checkApplied = async () => {
       await migrate(db, 'up');
@@ -250,9 +258,6 @@ it('stops on a late migration and accepts it after the unpublished change is ret
 it('makes admins by email and adds one test person for each role', async () => {
   await withDatabase(await loadMigrations(), async (db) => {
     await migrate(db, 'up');
-    // Synthetic stand-in for the accounts that Supabase keeps.
-    await db.query('CREATE SCHEMA auth');
-    await db.query('CREATE TABLE auth.users (id uuid DEFAULT gen_random_uuid(), email text)');
     const created: string[] = [];
     const createAccount = async (email: string) => {
       created.push(email);
@@ -290,4 +295,32 @@ it('makes admins by email and adds one test person for each role', async () => {
     expect(sent).toBe(testPeople.filter(({ expertStatus }) => expertStatus).length);
     expect(created).toHaveLength(testPeople.length + 1);
   });
+});
+
+it('lets the app connect with its own account, which loses everything on rollback', async () => {
+  const appUrl = `${baseUrl.replace('migration_test:', 'second_opinion_app:')}${database}`;
+  const files = await loadMigrations();
+  const readAsApp = async () => {
+    const app = await applicationSource(appUrl).initialize();
+    try {
+      return await app.query('SELECT count(*)::int AS total FROM app.profiles');
+    } finally {
+      await app.destroy();
+    }
+  };
+  await withDatabase(files, async (db) => {
+    await migrate(db, 'up');
+    // Changed through the shared database, where suites that run at once wait for each other.
+    await setAppLogin(admin, appUrl);
+    expect(await readAsApp()).toEqual([{ total: 0 }]);
+
+    const at = files.findIndex(({ name }) => name.startsWith('RestrictAppAccount'));
+    for (let i = files.length; i > at; i--) await migrate(db, 'down');
+    await expect(readAsApp()).rejects.toMatchObject({ code: '42501' });
+    await migrate(db, 'up');
+    expect(await readAsApp()).toEqual([{ total: 0 }]);
+  });
+  for (const wrong of [undefined, '', baseUrl, appUrl.replace(':disposable-test-only', '')]) {
+    await expect(setAppLogin(admin, wrong)).rejects.toThrow(/must use the account/);
+  }
 });

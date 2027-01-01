@@ -9,6 +9,9 @@ import {
 } from '@second-opinion/contracts/consultations/request';
 import { callPrivate } from '../auth/accounts';
 
+const open: Consultation['status'][] = ['SEARCHING', 'CONNECTING', 'LIVE'];
+export const isOpen = ({ status }: Consultation) => open.includes(status);
+
 // Sending again with the same key never makes a second request.
 export function sendRequest(request: ConsultationRequest, key: string): Promise<Consultation> {
   return callPrivate('/v1/consultations', consultationSchema, {

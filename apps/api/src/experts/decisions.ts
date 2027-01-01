@@ -84,7 +84,7 @@ export class Decisions {
   decide(
     adminId: string,
     expertId: string,
-    { from, to, sentAt, reason }: DecisionRequest,
+    { from, to, sentAt, lastDecisionId, reason }: DecisionRequest,
   ): Promise<Applicant> {
     if (adminId === expertId) throw new ForbiddenException({ code: 'OWN_APPLICATION' });
     return this.database.transaction(async (manager) => {
@@ -97,7 +97,12 @@ export class Decisions {
       if (!expert?.expertStatus) throw new NotFoundException();
       const applications = manager.getRepository(applicationRows);
       const application = await applications.findOneBy({ personId: expertId });
-      if (expert.expertStatus !== from || timeOf(application?.sentAt) !== sentAt) {
+      const [last] = await this.decisionsOn(manager, [expertId]);
+      if (
+        expert.expertStatus !== from ||
+        timeOf(application?.sentAt) !== sentAt ||
+        (last?.id ?? null) !== lastDecisionId
+      ) {
         throw new ConflictException({ code: 'ALREADY_DECIDED' });
       }
       await people.update(expertId, { expertStatus: to });

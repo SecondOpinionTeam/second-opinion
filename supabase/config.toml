@@ -32,19 +32,20 @@ otp_expiry = 600
 # three codes an hour.
 max_frequency = "1m"
 
-# People sign in with a code, not a link. New people get the first email, the others the second.
-[auth.email.template.confirmation]
-subject = "{{ .Token }} is your Second Opinion code"
-content_path = "./supabase/templates/code.html"
-
-[auth.email.template.magic_link]
-subject = "{{ .Token }} is your Second Opinion code"
-content_path = "./supabase/templates/code.html"
+# Our own backend sends the codes, and counts them, so nobody can get around the limit by asking
+# Supabase directly. It must be running before anyone can sign in. The online project must have
+# this on too. compose.yaml sets the secret.
+[auth.hook.send_email]
+enabled = true
+uri = "http://host.docker.internal:4000/v1/hooks/send-email"
+secrets = "env(EMAIL_HOOK_SECRETS)"
 
 # The fake inbox. Emails are caught here and never really sent.
 [local_smtp]
 enabled = true
 port = 54324
+# Where the backend delivers its emails.
+smtp_port = 54325
 
 # The address the accounts service is reached on. The automatic data API is off,
 # because all data goes through our own backend.

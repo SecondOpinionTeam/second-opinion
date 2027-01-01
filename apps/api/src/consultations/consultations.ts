@@ -83,8 +83,8 @@ export class Consultations {
   }
 
   // For the job that is due when the two minutes are over.
-  async expire(id: string): Promise<void> {
-    await this.closeOverdue(this.database.manager, { id });
+  async expire(manager: EntityManager, id: string): Promise<void> {
+    await this.closeOverdue(manager, { id });
   }
 
   // Closes requests whose two minutes ended before a call started. It never touches a live call.

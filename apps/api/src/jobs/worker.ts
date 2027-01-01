@@ -1,4 +1,5 @@
 import { type BeforeApplicationShutdown, Injectable, Logger } from '@nestjs/common';
+import type { EntityManager } from '@second-opinion/database';
 import { Consultations } from '../consultations/consultations.js';
 import { type JobKind, type JobRow, Jobs, mostTries } from './jobs.js';
 
@@ -11,10 +12,14 @@ export class Worker implements BeforeApplicationShutdown {
   private stopped = false;
   private lostDatabase = false;
 
-  // An action must check that its job still makes sense, be safe to repeat, and take less than 30
-  // seconds. It must not call another service while a database transaction is open.
-  private readonly actions: Record<JobKind, (job: JobRow) => Promise<void>> = {
-    EXPIRE_REQUEST: (job) => this.consultations.expire(job.consultationId),
+  // An action must check that its job still makes sense, and make every change with the manager it
+  // gets, so that the change and the job are saved together. It must not call another service,
+  // because a database transaction is open.
+  private readonly actions: Record<
+    JobKind,
+    (job: JobRow, manager: EntityManager) => Promise<void>
+  > = {
+    EXPIRE_REQUEST: (job, manager) => this.consultations.expire(manager, job.consultationId),
   };
 
   constructor(
@@ -50,16 +55,14 @@ export class Worker implements BeforeApplicationShutdown {
     try {
       // The backend stopped in the middle of this job every time, so the job may be the cause.
       if (job.tries > mostTries) throw new Error('The backend stopped during every try');
-      await this.actions[job.kind](job);
+      await this.jobs.complete(job, (manager) => this.actions[job.kind](job, manager));
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       const gaveUp = await this.jobs.fail(job, reason);
       const text = `${job.key} failed on try ${job.tries}: ${reason}`;
       if (gaveUp) this.logger.error(`${text}. Gave up.`);
       else this.logger.warn(text);
-      return;
     }
-    await this.jobs.finish(job);
   }
 
   // The database may be away for a moment. Says so once and keeps looking.

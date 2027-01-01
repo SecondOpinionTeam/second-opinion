@@ -22,6 +22,7 @@
     "db:status": "pnpm --filter @second-opinion/database run db status",
     "db:up": "pnpm --filter @second-opinion/database run db up",
     "db:down": "pnpm --filter @second-opinion/database run db down",
+    "db:login": "pnpm --filter @second-opinion/database run db login",
     "db:seed": "pnpm --filter @second-opinion/database run db seed",
     "db:people": "pnpm --filter @second-opinion/database run db people",
     "admin": "pnpm --filter @second-opinion/database run db admin",
