@@ -6,6 +6,7 @@ import { Header } from '@second-opinion/ui/header';
 import { SubmitButton } from '@second-opinion/ui/submit-button';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
+import { forgetDraft } from '../ask/draft';
 import { accounts, useSession } from './accounts';
 import { changeProfile, nameError, readProfile } from './profile';
 import { useForm } from './use-form';
@@ -60,6 +61,7 @@ function Details() {
       // Only this browser. Other devices stay signed in.
       const { error } = await accounts().signOut({ scope: 'local' });
       if (error) throw error;
+      forgetDraft();
       // Loads the page completely, so nothing private stays in memory for the next person.
       window.location.replace('/');
     });

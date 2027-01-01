@@ -1,27 +1,9 @@
 import { expect, type Page, test } from '@playwright/test';
-import { testCode } from '../../../apps/api/test/accounts';
 import { queryTestDatabase } from '../../../apps/api/test/database';
-import { accountsURL, database } from './playwright.config';
+import { button, heading, homeLink, terms, typeCode, useTestAccounts } from './people';
+import { database } from './playwright.config';
 
-// The built website calls the accounts service it was built with. Send those calls to the stand-in.
-test.beforeEach(async ({ context }) => {
-  await context.route('**/auth/v1/**', async (route) => {
-    const { pathname, search } = new URL(route.request().url());
-    await route.fulfill({ response: await route.fetch({ url: accountsURL + pathname + search }) });
-  });
-});
-
-const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const homeLink = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
-
-const terms = (page: Page) => page.getByRole('checkbox', { name: /I have read and agree/ });
-
-async function typeCode(page: Page, code = testCode) {
-  await expect(heading(page, 'Check your email')).toBeVisible();
-  await page.getByLabel('6-digit code').fill(code);
-  await button(page, 'Sign in').click();
-}
+test.beforeEach(({ context }) => useTestAccounts(context));
 
 test('creates an account, stays signed in, changes the name and signs out', async ({ page }) => {
   await page.goto('/');

@@ -94,8 +94,8 @@ for (const width of [320, 390, 768, 1360]) {
     await expect(page.getByText(/Rs|499|planned|for now/i)).toHaveCount(0);
     expect(await pageWidth(page)).toBeLessThanOrEqual(width);
 
-    // Each link opens a page that says the feature isn't open yet, and leads back home.
-    const ask = ['Ask an expert', 'Questions aren’t open yet'];
+    // Each link opens its page, which leads back home.
+    const ask = ['Ask an expert', 'Tell us about the laptop'];
     const apply = ['Become an expert', 'Expert applications aren’t open yet'];
     const links = width >= 1024 ? [apply, ask] : [ask, apply];
     const signIn = page.getByRole('link', { name: 'Sign in' });
@@ -111,10 +111,12 @@ for (const width of [320, 390, 768, 1360]) {
       await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
       await expect(page).toHaveTitle(`${label} | Second Opinion`);
       expect(await pageWidth(page)).toBeLessThanOrEqual(width);
-      await page.getByRole('link', { name: 'Go to home' }).click();
+      const home = page.getByRole('link', { name: 'Go to home' });
+      await home.or(page.getByRole('button', { name: 'Back' })).click();
       await expect(freeOffer(page)).toBeVisible();
     }
-    await expect(page.locator('input, textarea, dialog, [popover]')).toHaveCount(0);
+    const boxes = page.locator('input, textarea, dialog, [popover]').filter({ visible: true });
+    await expect(boxes).toHaveCount(0);
     await expect(page.locator('body')).not.toHaveAttribute('data-permission-requested', 'yes');
     expect(requests.filter((url) => /checkout|payment|stripe|notification/i.test(url))).toEqual([]);
   });

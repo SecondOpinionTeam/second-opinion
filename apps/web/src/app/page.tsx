@@ -2,8 +2,8 @@ import { Header } from '@second-opinion/ui/header';
 import Image from 'next/image';
 import Link from 'next/link';
 import { AccountLink } from '../features/auth/account-link';
+import { Offer } from '../features/pricing/offer';
 import picture from './home.svg';
-import { Offer } from './offer';
 
 export default function Home() {
   return (

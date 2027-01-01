@@ -122,7 +122,11 @@ browser -> website -> /v1/... -> backend -> database
 - **The backend decides** the price, the times and the status. The database also refuses a price above zero, a longer deadline, a second open request for a shopper and a second active one for an expert.
 - **Private.** Someone else's request gets 404, the same as one that doesn't exist.
 
-There is no screen for this yet, and no expert can answer.
+The form is at `/ask`, and its code is in `apps/web/src/features/ask`.
+
+- **Before signing in,** people can fill in the form. Sending it takes them to `/sign-in?next=ask` and back.
+- **The browser tab keeps the draft** through a refresh and the sign-in. Signing out or closing the tab clears it.
+- No expert can answer yet, so every request ends with "No expert is free right now".
 
 ## Signing in
 
@@ -138,7 +142,7 @@ People type their email and get a 6-digit code. There is no password. Locally, t
 
 ## Shared look
 
-Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button` or `text-link`. Use `Field` for a box to type in and `Checkbox` for one to tick. Both show a red star when required, and their own error. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`; in a form, use `SubmitButton`. The animations, such as `animate-appear`, are in the same file. They take 0.2 seconds and switch off for people who turned movement off on their device.
+Colours, text sizes and the button and link styles live in `packages/ui/src/theme.css`. Use them by name, such as `text-title`, `bg-mint`, `main-button` or `text-link`. Use `Field` for a box to type in, `TextArea` for longer text, `Choices` to pick one of a few options and `Checkbox` for a box to tick. They all show a red star when required, and their own error. Other colours don't exist, so to add or change one, edit that file. Each screen has one `main-button`; in a form, use `SubmitButton`. The animations, such as `animate-appear`, are in the same file. They take 0.2 seconds and switch off for people who turned movement off on their device.
 
 ## Database and accounts
 
