@@ -2,9 +2,8 @@ import type { Consultation } from '@second-opinion/contracts/consultations';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { myHome } from '../auth/role';
-import { readRequest } from './requests';
+import { isOpen, readRequest } from './requests';
 
-const open: Consultation['status'][] = ['SEARCHING', 'CONNECTING', 'LIVE'];
 const twoMinutes = 120_000;
 
 // A simple page until the live waiting screen is ready (#16).
@@ -19,12 +18,12 @@ export function RequestSent({
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const { id, connectBy } = request;
-  const isOpen = open.includes(request.status);
+  const stillOpen = isOpen(request);
 
   // Asks the backend how it ended once the time is over. The phone's own clock may be wrong, so it
   // only decides when to ask, and never for longer than a request can take.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!stillOpen) return;
     let left = false;
     let timer: ReturnType<typeof setTimeout>;
     const check = async () => {
@@ -39,30 +38,30 @@ export function RequestSent({
       left = true;
       clearTimeout(timer);
     };
-  }, [id, connectBy, isOpen, onChange]);
+  }, [id, connectBy, stillOpen, onChange]);
 
   // Screen readers read the new title out.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the title changes
   useEffect(() => {
     title.current?.focus();
-  }, [isOpen]);
+  }, [stillOpen]);
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-10 pb-7 lg:pt-20">
-      <div key={String(isOpen)} className="animate-appear">
+      <div key={String(stillOpen)} className="animate-appear">
         <h1
           ref={title}
           tabIndex={-1}
           className="text-balance text-title font-semibold outline-none"
         >
-          {isOpen ? 'We got your question' : 'No expert is free right now'}
+          {stillOpen ? 'We got your question' : 'No expert is free right now'}
         </h1>
         <p className="mt-2 mb-7">
-          {isOpen
+          {stillOpen
             ? 'We’re looking for an expert. This can take up to 2 minutes.'
             : 'Please try again in a few minutes.'}
         </p>
-        {!isOpen && (
+        {!stillOpen && (
           <button type="button" className="main-button" onClick={onAgain}>
             Try again
           </button>

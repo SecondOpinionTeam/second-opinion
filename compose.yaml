@@ -56,23 +56,20 @@ services:
       SUPABASE_SERVICES_HOSTNAME: host.docker.internal
       # Do not send usage data to Supabase.
       SUPABASE_TELEMETRY_DISABLED: "1"
+      # Signs Supabase's messages to our backend. Both read EMAIL_HOOK_SECRET from .env. Without it,
+      # this is the same local value as in .env.example.
+      EMAIL_HOOK_SECRETS: "v1,whsec_${EMAIL_HOOK_SECRET:-bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1ub3QtYS1yZWFs}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       # Gives control of Docker, which is close to full control of the computer.
       # Only this container may have it. Never add it to "workspace".
       - /var/run/docker.sock:/var/run/docker.sock
-      # The only project files this container needs, and it cannot change them. Docker itself also
-      # reads the email templates, so they need the same path in here as on the computer. Started
-      # from a subfolder, this stops with an error instead of creating empty folders.
+      # The only project file this container needs, and it cannot change it. Started from a
+      # subfolder, this stops with an error instead of creating an empty folder.
       - type: bind
         source: ${PWD}/supabase/config.toml
         target: ${PWD}/supabase/config.toml
-        read_only: true
-        bind: { create_host_path: false }
-      - type: bind
-        source: ${PWD}/supabase/templates
-        target: ${PWD}/supabase/templates
         read_only: true
         bind: { create_host_path: false }
     working_dir: ${PWD}

@@ -36,7 +36,7 @@ test('takes admins to the applications instead of the shopper’s home', async (
   await homeLink(page, 'Sign in').click();
   await page.getByLabel('Email').fill(email);
   // They just had a code. Nobody wants to wait a minute here.
-  await page.route('**/v1/sign-in/codes', (route) => route.fulfill({ json: { waitSeconds: 60 } }));
+  await page.route('**/auth/v1/otp**', (route) => route.fulfill({ json: {} }));
   await button(page, 'Send code').click();
   await typeCode(page);
   await expect(adminHome(page)).toBeVisible();

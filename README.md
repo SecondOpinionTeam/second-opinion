@@ -43,7 +43,7 @@ Run these from the project folder.
    docker compose run --rm supabase start
    ```
 
-   Create the tables, as in [Apply changes to local Supabase](#apply-changes-to-local-supabase).
+   Create the tables and give the app its database account, as in [Apply changes to local Supabase](#apply-changes-to-local-supabase).
 
 5. Run the full suite, including the browser tests.
 
@@ -125,7 +125,8 @@ browser -> website -> /v1/... -> backend -> database
 The form is at `/ask`, and its code is in `apps/web/src/features/ask`.
 
 - **Before signing in,** people can fill in the form. Sending it takes them to `/sign-in?next=ask` and back.
-- **The browser tab keeps the draft** through a refresh and the sign-in. Signing out or closing the tab clears it.
+- **The browser tab keeps the draft** through a refresh and the sign-in. It belongs to the person who typed it: signing out in any tab clears it in all of them, and nobody else who signs in gets it. Closing the tab clears it too.
+- **After a lost reply,** sending again uses the same key. If that request is already over, the page starts a new search with a new key.
 - No expert can answer yet, so every request ends with "No expert is free right now".
 
 ## Timed work
@@ -133,10 +134,11 @@ The form is at `/ask`, and its code is in `apps/web/src/features/ask`.
 Work that must happen at a certain time is a row in `app.jobs`, called a job. It is in the database, so a restart loses nothing. For now there is one kind: `EXPIRE_REQUEST` closes a request after two minutes.
 
 - The worker runs inside the backend and looks for due jobs every second. Several copies of the backend can run at once.
-- A worker reserves a job for 30 seconds. If it crashes, the reservation ends and another worker takes the job.
+- A worker reserves a job for 30 seconds. If it crashes, the reservation ends and another worker takes the job. While a worker is still working, its job stays locked, so nobody else can take it, however slow it is.
+- The change and the job's `DONE` are saved together, or not at all. A worker that lost its job changes nothing.
 - A job that fails is tried again after 2, 4, 8 and 16 seconds. After five tries its status is `FAILED`, and `last_error` and the backend's log say why.
 
-To add a kind, add it to `JobKind` in `apps/api/src/jobs/jobs.ts` and its action to `worker.ts`. Save the job with `jobs.add` in the same transaction as the change it belongs to. The action may run more than once and after things have changed, so it must check first.
+To add a kind, add it to `JobKind` in `apps/api/src/jobs/jobs.ts` and its action to `worker.ts`. Save the job with `jobs.add` in the same transaction as the change it belongs to. The action must make every change with the `manager` it gets, and check that the change still makes sense. It must not call another service, such as email: a database transaction is open, and a call can't be undone.
 
 ## Signing in
 
@@ -144,11 +146,14 @@ People type their email and get a 6-digit code. There is no password. Locally, t
 
 - Supabase keeps the email and the sign-in. Our own `app.profiles` table keeps the account's id, the name, and when the person joined, accepted the terms and last changed something.
 - The sign-in page says the same thing whether or not an account exists, so nobody can use it to find out who has one. Keep it that way.
-- One code a minute for each email, and three an hour. Supabase enforces the minute (`max_frequency`) and the backend enforces both. Signing in starts the backend's count again, except for the one-minute wait after the last code. The backend counts them under a scrambled form of the email, made with `CODE_LIMIT_SECRET`.
+- **The backend sends every code.** Each time Supabase wants to send an email, it asks `POST /v1/hooks/send-email` (its "Send Email Hook"), signed with `EMAIL_HOOK_SECRET`. So the backend must be running before anyone can sign in, and nobody can get around the limit by asking Supabase directly. Supabase gives us 5 seconds.
+- **The limit:** one code a minute for each email, and three in any hour. Signing in starts the count again, except for the minute after the last code. The backend counts them under a scrambled form of the email, made with `CODE_LIMIT_SECRET`.
+- **If an email can't be sent,** it doesn't count, and the page says so. If the connection breaks after the email left, nobody can know: it counts, and the code stays valid in case it arrives.
+- `POST /v1/sign-in/codes/wait` says how long until an email may have another code, for the countdown on the page.
 - While someone waits for a code, their browser tab remembers the email and name for 10 minutes, so loading the page again doesn't lose them. It never keeps the code.
 - The Terms of Service and Privacy Policy pages are empty for now. Write them before real people sign up.
-- The email's text is in [supabase/templates/code.html](supabase/templates/code.html).
-- The online Supabase project needs the same email settings as [supabase/config.toml](supabase/config.toml), including `enable_confirmations` and `max_frequency`.
+- The email's text is in `apps/api/src/email/code-email.ts`. `SMTP_URL` says which email service sends it. Locally, that is the fake inbox.
+- The online Supabase project needs the same settings as [supabase/config.toml](supabase/config.toml), including `enable_confirmations`, `max_frequency` and the Send Email Hook. Without the hook, Supabase sends the emails itself and only the minute is enforced.
 
 ## Who may do what
 
@@ -166,7 +171,7 @@ Everyone who signs up is a shopper. `app.profiles` also says whether someone is 
 docker compose exec -e MIGRATION_DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:54322/postgres workspace pnpm admin add you@example.com
 ```
 
-**Add test people to local Supabase,** one for each role. You can repeat it to put everyone back in their own role:
+**Add test people to local Supabase,** one for each role. Keep `pnpm dev` running, because the backend sends their codes. You can repeat it to put everyone back in their own role:
 
 ```sh
 docker compose exec workspace pnpm db:people
@@ -182,8 +187,8 @@ The page is `/apply`, and its code is in `apps/web/src/features/experts`. It sho
 - `app.expert_applications` keeps one application per person. Sending it sets their expert status to `WAITING`.
 - An application can only be changed before it is sent, or after it was rejected.
 - Admins decide at `/admin/applications`, which has a link on their Account page. To everyone else it looks like a page that doesn't exist, but it is the backend that keeps them out.
-- `app.expert_decisions` records every decision: who, when, the status before and after, and the reason. Nobody can decide on their own application, and if two admins decide at once, only the first counts.
-- Admins see an expert's email and WhatsApp number. The number is in `app.expert_applications`. The email stays in Supabase's `auth.users`, so the backend's database account must be able to read that table.
+- `app.expert_decisions` records every decision: who, when, the status before and after, and the reason. Nobody can decide on their own application, and if two admins decide at once, only the first counts. A decision also says which one the admin saw last, so an old screen can't undo a newer decision, even when the status is the same again.
+- Admins see an expert's email and WhatsApp number. The number is in `app.expert_applications`. The email stays in Supabase's `auth.users`. The backend reads it through the view `app.accounts`, which has only the id and the email.
 - An expert sees why they were rejected. Only admins see why someone was suspended.
 - Experts don't get an email about a decision yet. They see it at `/apply`.
 - The expert terms are not written yet (#54). Don't accept real experts before they are.
@@ -219,10 +224,11 @@ docker compose run --rm supabase stop
 | Accounts service | <http://localhost:54321> | `http://host.docker.internal:54321` |
 | Database         | `localhost:54322`        | `host.docker.internal:54322`        |
 | Fake inbox       | <http://localhost:54324> | `http://host.docker.internal:54324` |
+| Sending to it    | `localhost:54325`        | `smtp://host.docker.internal:54325` |
 
 The commands print some addresses with `host.docker.internal`. In your browser, use `localhost` instead.
 
-Inside a container, `localhost` means the container itself, so the apps need the second address. [.env.example](.env.example) lists the settings the apps will use.
+Inside a container, `localhost` means the container itself, so the apps need the second address. [.env.example](.env.example) lists the settings the apps use.
 
 The settings are in [supabase/config.toml](supabase/config.toml). After changing them, stop and start Supabase again. Run its commands from the project folder, not a subfolder.
 
@@ -240,12 +246,19 @@ Open a shell with `docker compose exec workspace sh` from the project folder. Ru
 | `pnpm db:status`                          | Check the recorded history and list applied and pending migrations.                                                      |
 | `pnpm db:up`                              | Apply pending changes in timestamp order, one transaction per migration.                                                 |
 | `pnpm db:down`                            | Reverse only the latest applied migration. Dropping a table deletes its rows.                                            |
+| `pnpm db:login`                           | Give the app's own account the password in `DATABASE_URL`. Needed once for each database, and after changing it.         |
 | `pnpm db:seed`                            | Add one synthetic shopper to `fixtures.shoppers` on the disposable service. Repeating it does not duplicate the shopper. |
 | `pnpm test:db`                            | Run the PostgreSQL tests in fresh, automatically removed databases. No application credentials are needed.               |
 
 ### Rehearse on disposable PostgreSQL
 
 Use a fresh `migration-test` service for this example. Stopping it discards all of its data. The automated tests use separate databases on that service.
+
+Our migrations read Supabase's table of accounts, so first add a stand-in for it, from the host:
+
+```sh
+docker compose exec migration-test psql -U migration_test -c 'CREATE SCHEMA auth' -c 'CREATE TABLE auth.users (id uuid PRIMARY KEY, email text)'
+```
 
 ```sh
 export NODE_ENV=test
@@ -268,11 +281,13 @@ Start Supabase as described above. In a fresh workspace shell, use its internal 
 ```sh
 export NODE_ENV=development
 export MIGRATION_DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:54322/postgres
+export DATABASE_URL=postgresql://second_opinion_app:local-development-only@host.docker.internal:54322/postgres
 pnpm db:status
 pnpm db:up
+pnpm db:login
 ```
 
-`DATABASE_URL` is for the application. The CLI reads `MIGRATION_DATABASE_URL` for status, up and down. Keep application tables in `app` and leave `app_migrations` to TypeORM.
+**Two accounts.** The app uses `DATABASE_URL`, with the account `second_opinion_app`. It can read and change rows, but not tables, the list of migrations or past decisions. The backend refuses to start with any other account. The CLI uses `MIGRATION_DATABASE_URL`, which can change everything, so never give it to the app. A migration that adds a table must also `GRANT` the app what it needs, as in the `RestrictAppAccount` migration. Keep application tables in `app` and leave `app_migrations` to TypeORM.
 
 **Before rolling back**, check the target and read the migration's `down` method. Reversing a schema change cannot recover deleted data.
 
@@ -319,7 +334,7 @@ docker compose exec workspace pnpm build
 docker compose exec workspace pnpm test:shell
 ```
 
-Playwright starts the built website at `127.0.0.1:3721` and the built backend at `127.0.0.1:3722` inside the container, and stops both afterwards. The tests use headless Chromium and the throwaway `migration-test` database. A small stand-in for the accounts service runs at `127.0.0.1:3723`. They do not need `pnpm dev` or Supabase.
+Playwright starts the built website at `127.0.0.1:3721` and the built backend at `127.0.0.1:3722` inside the container, and stops both afterwards. The tests use headless Chromium and the throwaway `migration-test` database. Small stand-ins for the accounts service and the email service run at `127.0.0.1:3723` and `127.0.0.1:3724`. They do not need `pnpm dev` or Supabase.
 
 ## Automatic checks
 

@@ -28,7 +28,8 @@ export function DecisionForm({
   applicant: Applicant;
   onChange: (applicant: Applicant, note: string) => void;
 }) {
-  const { personId, status, sentAt, isOwn } = applicant;
+  const { personId, status, sentAt, isOwn, decisions } = applicant;
+  const lastDecisionId = decisions[0]?.id ?? null;
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
   const { form, busy, errors, run, clear, clearAll } = useForm<'reason' | 'form'>();
@@ -41,8 +42,9 @@ export function DecisionForm({
 
   async function decide(to: ExpertStatus) {
     try {
-      const request = { from: status, to, sentAt, reason: asking ? reason.trim() : null };
-      onChange(await sendDecision(personId, request), notes[to]);
+      const seen = { from: status, sentAt, lastDecisionId };
+      const decision = { ...seen, to, reason: asking ? reason.trim() : null };
+      onChange(await sendDecision(personId, decision), notes[to]);
     } catch (error) {
       if (!(error instanceof BackendError) || error.code !== 'ALREADY_DECIDED') throw error;
       onChange(await readApplicant(personId), 'This has just changed. Here is the latest.');

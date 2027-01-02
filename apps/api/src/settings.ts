@@ -7,6 +7,11 @@ const settingsSchema = z.object({
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
   // Scrambles the emails we count codes for.
   CODE_LIMIT_SECRET: z.string().min(32),
+  // Proves that Supabase is the one asking us to send a code.
+  EMAIL_HOOK_SECRET: z.base64().min(32),
+  // The email service, and who our emails come from.
+  SMTP_URL: z.url({ protocol: /^smtps?$/ }),
+  EMAIL_FROM: z.string().min(1),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
 });
 

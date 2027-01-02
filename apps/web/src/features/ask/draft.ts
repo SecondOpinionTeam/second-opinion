@@ -2,7 +2,8 @@ import type { ConsultationRequest } from '@second-opinion/contracts/consultation
 
 const storageKey = 'second-opinion-question';
 
-// The form as it was typed, plus the key of the request while its result is not known yet.
+// The form as it was typed, plus the key of the request while its result is not known yet. "owner"
+// is the id of the person who typed it, or null if they were not signed in.
 export type Draft = {
   model: string;
   price: string;
@@ -10,17 +11,27 @@ export type Draft = {
   otherPurpose: string;
   question: string;
   requestKey?: string;
+  owner: string | null;
 };
 
-const emptyDraft: Draft = { model: '', price: '', purpose: null, otherPurpose: '', question: '' };
-
-// This tab keeps the draft while the person signs in or loads the page again.
-export function readDraft(): Draft {
+// This tab keeps the draft while the person signs in or loads the page again. A draft typed before
+// signing in goes to the first person who signs in. Nobody else ever gets someone's draft.
+export function readDraft(owner: string | null): Draft {
+  const empty = { model: '', price: '', purpose: null, otherPurpose: '', question: '', owner };
   try {
-    return { ...emptyDraft, ...JSON.parse(sessionStorage.getItem(storageKey) ?? '{}') };
+    const saved: Draft | null = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
+    if (!saved) return empty;
+    if (saved.owner === owner) return saved;
+    if (saved.owner === null) {
+      const adopted = { ...saved, owner };
+      saveDraft(adopted);
+      return adopted;
+    }
   } catch {
-    return emptyDraft;
+    // It can't be read, so start again.
   }
+  forgetDraft();
+  return empty;
 }
 
 export function saveDraft(draft: Draft) {

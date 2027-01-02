@@ -16,9 +16,16 @@ import { z } from 'zod';
 import { appModule, requestsPerMinute } from '../src/app.module.js';
 import { OnlyFor } from '../src/auth/role.guard.js';
 import { Public } from '../src/auth/signed-in.guard.js';
-import { configure } from '../src/configure.js';
-import { startAccounts } from './accounts.js';
-import { createTestDatabase, testDatabaseUrl } from './database.js';
+import { appOptions, configure } from '../src/configure.js';
+import { DatabaseModule } from '../src/database.module.js';
+import { codeMessage, hookSecret, startAccounts, testCode } from './accounts.js';
+import {
+  appDatabaseUrl,
+  createTestDatabase,
+  openTestDatabase,
+  testDatabaseUrl,
+} from './database.js';
+import { startMail } from './mail.js';
 
 // Stands in for a feature, so the shared rules can be tested before the first real one exists.
 @Controller('example')
@@ -81,6 +88,10 @@ const shopperRole = { isAdmin: false, expertStatus: null };
 describe('backend', () => {
   let app: NestExpressApplication;
   let accounts: Awaited<ReturnType<typeof startAccounts>>;
+  let mail: Awaited<ReturnType<typeof startMail>>;
+  // Prepares and checks things the app's own account can't.
+  let owner: DataSource;
+  const query = (sql: string, values: unknown[] = []) => owner.query(sql, values);
   const server = () => request(app.getHttpServer());
 
   function expectError(response: request.Response, status: number, code: string) {
@@ -90,29 +101,38 @@ describe('backend', () => {
 
   beforeAll(async () => {
     await createTestDatabase(database);
+    owner = await openTestDatabase(database);
   });
+  afterAll(() => owner.destroy());
 
   beforeEach(async () => {
     accounts = await startAccounts();
+    mail = await startMail();
     const settings = {
-      DATABASE_URL: testDatabaseUrl(database),
+      DATABASE_URL: appDatabaseUrl(database),
       SUPABASE_INTERNAL_URL: accounts.url,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'test-key',
       CODE_LIMIT_SECRET: 'test-secret-of-at-least-32-characters',
+      EMAIL_HOOK_SECRET: hookSecret,
+      SMTP_URL: mail.url,
+      EMAIL_FROM: 'Second Opinion <codes@example.test>',
       PORT: 4000,
     };
     const module = await Test.createTestingModule({
       imports: [appModule(settings)],
       controllers: [ExampleController, UnmarkedController, AdminController, ExpertController],
     }).compile();
-    app = module.createNestApplication<NestExpressApplication>({ logger: false });
+    app = module.createNestApplication<NestExpressApplication>({
+      ...appOptions,
+      logger: false,
+    });
     configure(app);
     await app.init();
   });
 
   afterEach(async () => {
     await app.close();
-    await accounts.stop();
+    await Promise.all([accounts.stop(), mail.stop()]);
   });
 
   it('answers /health outside /v1 and without a limit', async () => {
@@ -217,9 +237,9 @@ describe('backend', () => {
         expect(reply.status).toBe(200);
         expect(reply.body).toEqual({ id: first.id, name: null, ...shopperRole });
       }
-      const rows = await app
-        .get(DataSource)
-        .query('SELECT count(*)::int AS total FROM app.profiles WHERE id = $1', [first.id]);
+      const rows = await query('SELECT count(*)::int AS total FROM app.profiles WHERE id = $1', [
+        first.id,
+      ]);
       expect(rows).toEqual([{ total: 1 }]);
     });
 
@@ -229,9 +249,7 @@ describe('backend', () => {
       await me(token).expect(200, { id, name: null, ...shopperRole });
 
       const accepted = () =>
-        app
-          .get(DataSource)
-          .query('SELECT terms_accepted_at AS at FROM app.profiles WHERE id = $1', [id]);
+        query('SELECT terms_accepted_at AS at FROM app.profiles WHERE id = $1', [id]);
       await rename(token, { name: 'Sana', acceptsTerms: true }).expect(200, {
         id,
         name: 'Sana',
@@ -247,9 +265,9 @@ describe('backend', () => {
     it('records when a profile last changed, but not when it is only read', async () => {
       const { id, token } = accounts.signIn('dates@example.test');
       const dates = async () => {
-        const [row] = await app
-          .get(DataSource)
-          .query('SELECT created_at, updated_at FROM app.profiles WHERE id = $1', [id]);
+        const [row] = await query('SELECT created_at, updated_at FROM app.profiles WHERE id = $1', [
+          id,
+        ]);
         return { created: row.created_at.getTime(), updated: row.updated_at.getTime() };
       };
       await me(token).expect(200);
@@ -266,37 +284,64 @@ describe('backend', () => {
     });
 
     describe('codes', () => {
-      const ask = (email: string) => server().post('/v1/sign-in/codes').send({ email });
+      const ask = (email: string, kind?: string) => {
+        const { body, headers } = codeMessage(email, kind);
+        return server().post('/v1/hooks/send-email').set(headers).send(body);
+      };
+      const sends = async (email: string) => {
+        await ask(email).expect(200, {});
+        expect(mail.emails.at(-1)?.to).toBe(email);
+        expect(mail.emails.at(-1)?.text).toContain(`Your code is ${testCode}`);
+      };
+      const refuses = async (email: string, http_code = 429, message = 'TOO_MANY_CODES') => {
+        const before = mail.emails.length;
+        await ask(email).expect(200, { error: { http_code, message } });
+        expect(mail.emails).toHaveLength(before);
+      };
+      const waitOf = async (email: string): Promise<number> =>
+        (await server().post('/v1/sign-in/codes/wait').send({ email }).expect(200)).body
+          .waitSeconds;
       // Pretends every code so far was sent this many seconds earlier.
       const pass = (seconds: number) =>
-        app.get(DataSource).query(
+        query(
           `UPDATE app.code_limits SET expires_at = expires_at - $1 * interval '1 second', sent_at =
                ARRAY(SELECT t - $1 * interval '1 second' FROM unnest(sent_at) t ORDER BY t)`,
           [seconds],
         );
-      const waitOf = (response: request.Response) => Number(response.headers['retry-after']);
 
       it('allows one a minute and three an hour for each email', async () => {
-        await ask('codes@example.test').expect(200, { waitSeconds: 60 });
-        const soon = await ask(' Codes@Example.test');
-        expectError(soon, 429, 'TOO_MANY_CODES');
-        expect(waitOf(soon)).toBeGreaterThan(50);
-        expect(waitOf(soon)).toBeLessThanOrEqual(60);
-        await ask('someone-else@example.test').expect(200);
+        expect(await waitOf('codes@example.test')).toBe(0);
+        await sends('codes@example.test');
+        await refuses(' Codes@Example.test');
+        expect(await waitOf(' Codes@Example.test')).toBeGreaterThan(50);
+        expect(await waitOf('codes@example.test')).toBeLessThanOrEqual(60);
+        await sends('someone-else@example.test');
 
         await pass(61);
-        await ask('codes@example.test').expect(200, { waitSeconds: 60 });
+        expect(await waitOf('codes@example.test')).toBe(0);
+        await sends('codes@example.test');
         await pass(61);
-        const third = await ask('codes@example.test').expect(200);
-        expect(third.body.waitSeconds).toBeGreaterThan(3400);
+        await sends('codes@example.test');
+        expect(await waitOf('codes@example.test')).toBeGreaterThan(3400);
         await pass(61);
-        const fourth = await ask('codes@example.test');
-        expectError(fourth, 429, 'TOO_MANY_CODES');
-        expect(waitOf(fourth)).toBeGreaterThan(3300);
+        await refuses('codes@example.test');
+        expect(await waitOf('codes@example.test')).toBeGreaterThan(3300);
 
         // An hour after the first of the three, one more is allowed.
         await pass(3600 - 3 * 61 + 1);
-        await ask('codes@example.test').expect(200);
+        await sends('codes@example.test');
+      });
+
+      it('treats new and known emails the same', async () => {
+        for (const [email, kind] of [
+          ['new-one@example.test', 'signup'],
+          ['known-one@example.test', 'magiclink'],
+        ]) {
+          await ask(email, kind).expect(200, {});
+          await ask(email, kind).expect(200, {
+            error: { http_code: 429, message: 'TOO_MANY_CODES' },
+          });
+        }
       });
 
       it('starts again after signing in, only for that person', async () => {
@@ -306,62 +351,110 @@ describe('backend', () => {
         };
         for (const email of ['often@example.test', 'other@example.test']) {
           for (let i = 0; i < 3; i++) {
-            await ask(email).expect(200);
+            await sends(email);
             await pass(61);
           }
-          expectError(await ask(email), 429, 'TOO_MANY_CODES');
+          await refuses(email);
         }
         expectError(await reset(), 401, 'UNAUTHENTICATED');
-        await reset(accounts.signIn('often@example.test').token).expect(200);
-        await ask('often@example.test').expect(200, { waitSeconds: 60 });
-        expectError(await ask('other@example.test'), 429, 'TOO_MANY_CODES');
+        const { token } = accounts.signIn('often@example.test');
+        await reset(token).expect(200, { waitSeconds: 0 });
+        await sends('often@example.test');
+        await refuses('other@example.test');
       });
 
       it('keeps the minute after the last code when the count starts again', async () => {
         const email = 'quick@example.test';
         const { token } = accounts.signIn(email);
-        await ask(email).expect(200);
+        await sends(email);
         await pass(20);
         await server()
           .delete('/v1/sign-in/codes')
           .set('Authorization', `Bearer ${token}`)
           .expect(200);
-        const soon = await ask(email);
-        expectError(soon, 429, 'TOO_MANY_CODES');
-        expect(waitOf(soon)).toBeGreaterThan(30);
-        expect(waitOf(soon)).toBeLessThanOrEqual(40);
+        await refuses(email);
+        expect(await waitOf(email)).toBeGreaterThan(30);
+        expect(await waitOf(email)).toBeLessThanOrEqual(40);
 
         // Then there are three new ones. Being refused didn't use one up.
-        for (let i = 0; i < 3; i++) {
-          await pass(61);
-          await ask(email).expect(200);
-        }
         await pass(61);
-        expectError(await ask(email), 429, 'TOO_MANY_CODES');
+        for (let i = 0; i < 3; i++) {
+          await sends(email);
+          await pass(61);
+        }
+        await refuses(email);
       });
 
-      it('allows only one when many ask at once', async () => {
+      it('sends only one when many ask at once', async () => {
         const replies = await Promise.all(
           Array.from({ length: 10 }, () => ask('at-once@example.test')),
         );
-        expect(replies.filter((reply) => reply.status === 200)).toHaveLength(1);
-        expect(replies.filter((reply) => reply.status === 429)).toHaveLength(9);
+        expect(replies.filter(({ body }) => !body.error)).toHaveLength(1);
+        expect(mail.emails).toHaveLength(1);
+      });
+
+      it('does not count a code that the email service refused', async () => {
+        for (let i = 0; i < 4; i++) {
+          await refuses('refused@example.test', 500, 'EMAIL_NOT_SENT');
+          expect(await waitOf('refused@example.test')).toBe(0);
+        }
+      });
+
+      it('works again after the email service was down', async () => {
+        const port = Number(new URL(mail.url).port);
+        await mail.stop();
+        await ask('down@example.test').expect(200, {
+          error: { http_code: 500, message: 'EMAIL_NOT_SENT' },
+        });
+        expect(await waitOf('down@example.test')).toBe(0);
+        mail = await startMail(port);
+        await sends('down@example.test');
+      });
+
+      it('counts a code that may have been sent, and keeps it valid', async () => {
+        await sends('lost@example.test');
+        expect(await waitOf('lost@example.test')).toBeGreaterThan(50);
+      });
+
+      it('sends nothing unless Supabase itself asks', async () => {
+        const email = 'forged@example.test';
+        const { body, headers } = codeMessage(email);
+        const old = codeMessage(email, 'magiclink', new Date(Date.now() - 10 * 60_000));
+        const changed = body.replace('forged@', 'victim@');
+        for (const [text, given] of [
+          [body, { 'Content-Type': 'application/json' }],
+          [changed, headers],
+          [body, { ...headers, 'webhook-signature': 'v1,bm90IHJlYWw=' }],
+          [old.body, old.headers],
+        ] as const) {
+          const reply = await server().post('/v1/hooks/send-email').set(given).send(text);
+          expectError(reply, 401, 'UNAUTHENTICATED');
+        }
+        expect(mail.emails).toHaveLength(0);
+        expect(await waitOf(email)).toBe(0);
+      });
+
+      it('sends no other kind of email, without showing that the account exists', async () => {
+        for (const kind of ['recovery', 'invite', 'email_change', 'reauthentication']) {
+          await ask('other-kind@example.test', kind).expect(200, {});
+        }
+        expect(mail.emails).toHaveLength(0);
+        expect(await waitOf('other-kind@example.test')).toBe(0);
       });
 
       it('never stores the email, and forgets old counts', async () => {
-        const rows = () => app.get(DataSource).query('SELECT * FROM app.code_limits');
-        await ask('secret-person@example.test').expect(200);
+        const rows = () => query('SELECT * FROM app.code_limits');
+        await sends('secret-person@example.test');
         expect(JSON.stringify(await rows())).not.toContain('secret-person');
 
-        await app
-          .get(DataSource)
-          .query("UPDATE app.code_limits SET expires_at = now() - interval '1 second'");
-        await ask('next@example.test').expect(200);
+        await query("UPDATE app.code_limits SET expires_at = now() - interval '1 second'");
+        await sends('next@example.test');
         expect(await rows()).toHaveLength(1);
       });
 
       it('refuses something that is not an email', async () => {
-        expectError(await ask('not-an-email'), 422, 'INVALID_INPUT');
+        const reply = await server().post('/v1/sign-in/codes/wait').send({ email: 'not-one' });
+        expectError(reply, 422, 'INVALID_INPUT');
       });
     });
 
@@ -383,6 +476,51 @@ describe('backend', () => {
     });
   });
 
+  // Everything else in this file also runs with this account, so it can do all the app needs.
+  describe("the app's database account", () => {
+    it('is the only one the backend starts with', async () => {
+      const start = (url: string) =>
+        Test.createTestingModule({ imports: [DatabaseModule.register(url, [])] }).compile();
+      const refusal = 'DATABASE_URL must use the account second_opinion_app, not migration_test.';
+      await expect(start(testDatabaseUrl(database))).rejects.toThrow(refusal);
+      // The name in front looks right here, but the one at the end is used.
+      const hidden = `${appDatabaseUrl(database)}?user=migration_test&password=disposable-test-only`;
+      await expect(start(hidden)).rejects.toThrow(refusal);
+    });
+
+    it('can not change tables, the list of migrations or the history of decisions', async () => {
+      const asApp = app.get(DataSource);
+      const [{ name, power }] = await asApp.query(`SELECT current_user AS name,
+        rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolreplication AS power
+        FROM pg_roles WHERE rolname = current_user`);
+      expect({ name, power }).toEqual({ name: 'second_opinion_app', power: false });
+      for (const forbidden of [
+        'CREATE TABLE app.mine (id int)',
+        'CREATE TABLE public.mine (id int)',
+        'CREATE SCHEMA mine',
+        'ALTER TABLE app.profiles ADD COLUMN mine int',
+        'DROP TABLE app.jobs',
+        'TRUNCATE app.jobs',
+        'DELETE FROM app.consultations',
+        'SELECT * FROM app_migrations.migrations',
+        'DELETE FROM app_migrations.migrations',
+        "UPDATE app.expert_decisions SET reason = 'changed'",
+        'DELETE FROM app.expert_decisions',
+      ]) {
+        await expect(asApp.query(forbidden), forbidden).rejects.toMatchObject({ code: '42501' });
+      }
+    });
+
+    it('sees only the id and email of an account', async () => {
+      const asApp = app.get(DataSource);
+      const [account] = await asApp.query('SELECT * FROM app.accounts LIMIT 1');
+      if (account) expect(Object.keys(account)).toEqual(['id', 'email']);
+      for (const forbidden of ['SELECT id FROM auth.users', 'DELETE FROM app.accounts']) {
+        await expect(asApp.query(forbidden), forbidden).rejects.toMatchObject({ code: '42501' });
+      }
+    });
+  });
+
   describe('roles', () => {
     async function person(email: string) {
       const { id, token } = accounts.signIn(email);
@@ -393,8 +531,7 @@ describe('backend', () => {
         read: (path: string) => send('get', path),
         change: (body: object) => send('patch', 'me').send(body),
         // As the admin command and the approval of experts do it.
-        become: (set: string) =>
-          app.get(DataSource).query(`UPDATE app.profiles SET ${set} WHERE id = $1`, [id]),
+        become: (set: string) => query(`UPDATE app.profiles SET ${set} WHERE id = $1`, [id]),
       };
     }
 
@@ -452,7 +589,6 @@ describe('backend', () => {
       phone: '+923001234567',
     };
     const complete = { ...answers, acceptsTerms: true };
-    const query = (sql: string, values: unknown[]) => app.get(DataSource).query(sql, values);
     let count = 0;
 
     async function applicant() {
@@ -591,7 +727,6 @@ describe('backend', () => {
       phone: '0300 1234567',
       acceptsTerms: true,
     };
-    const query = (sql: string, values: unknown[] = []) => app.get(DataSource).query(sql, values);
     let count = 0;
 
     async function person(name: string, isAdmin = false) {
@@ -620,8 +755,9 @@ describe('backend', () => {
             .expect(201),
         // Decides on what they see right now.
         decide: async (expert: string, to: string, reason: string | null = null) => {
-          const { status, sentAt } = await read(expert);
-          return post(expert, { from: status, to, sentAt, reason });
+          const { status, sentAt, decisions } = await read(expert);
+          const lastDecisionId = decisions[0]?.id ?? null;
+          return post(expert, { from: status, to, sentAt, lastDecisionId, reason });
         },
       };
     }
@@ -666,7 +802,7 @@ describe('backend', () => {
       const expert = await person('Bilal');
       await expert.apply();
       const { sentAt } = await admin.read(expert.id);
-      const seen = { from: 'WAITING', sentAt };
+      const seen = { from: 'WAITING', sentAt, lastDecisionId: null };
       const replies = await Promise.all([
         admin.post(expert.id, { ...seen, to: 'APPROVED', reason: null }),
         other.post(expert.id, { ...seen, to: 'REJECTED', reason: 'No' }),
@@ -690,8 +826,33 @@ describe('backend', () => {
       await expert.call('put', 'me/application').send(draft).expect(200);
       expect(await admin.read(expert.id)).toMatchObject({ sentAt: null, answers: null });
       await expert.apply({ skills: 'Something else' });
-      const old = { from: 'WAITING', to: 'APPROVED', sentAt, reason: null };
+      const old = { from: 'WAITING', to: 'APPROVED', sentAt, lastDecisionId: null, reason: null };
       expectError(await admin.post(expert.id, old), 409, 'ALREADY_DECIDED');
+    });
+
+    it('refuses an old screen, even when the status is the same again', async () => {
+      const [admin, other] = [await person('Nadia', true), await person('Omar', true)];
+      const expert = await person('Bilal');
+      await expert.apply();
+      await admin.decide(expert.id, 'APPROVED');
+      await admin.decide(expert.id, 'SUSPENDED', 'First reason');
+      const seen = await other.read(expert.id);
+      await admin.decide(expert.id, 'APPROVED');
+      await admin.decide(expert.id, 'SUSPENDED', 'A new, more serious reason');
+
+      const bringBack = {
+        from: 'SUSPENDED',
+        to: 'APPROVED',
+        sentAt: seen.sentAt,
+        lastDecisionId: seen.decisions[0].id,
+        reason: null,
+      };
+      expectError(await other.post(expert.id, bringBack), 409, 'ALREADY_DECIDED');
+      const now = await other.read(expert.id);
+      expect(now.status).toBe('SUSPENDED');
+      expect(now.decisions).toHaveLength(4);
+      // After seeing the new reason, they may still decide.
+      expect((await other.decide(expert.id, 'APPROVED')).status).toBe(201);
     });
 
     it('refuses everyone but admins, and nobody decides about themselves', async () => {
@@ -699,7 +860,13 @@ describe('backend', () => {
       await admin.apply();
       const { sentAt, isOwn } = await admin.read(admin.id);
       expect(isOwn).toBe(true);
-      const approve = { from: 'WAITING', to: 'APPROVED', sentAt, reason: null };
+      const approve = {
+        from: 'WAITING',
+        to: 'APPROVED',
+        sentAt,
+        lastDecisionId: null,
+        reason: null,
+      };
       expectError(await admin.post(admin.id, approve), 403, 'OWN_APPLICATION');
 
       const expert = await person('Bilal');
@@ -716,7 +883,7 @@ describe('backend', () => {
     it('refuses a missing reason, a skipped step and unknown people', async () => {
       const admin = await person('Nadia', true);
       const expert = await person('Bilal');
-      const wait = { from: 'WAITING', sentAt: null, reason: null };
+      const wait = { from: 'WAITING', sentAt: null, lastDecisionId: null, reason: null };
       expectError(await admin.post(expert.id, { ...wait, to: 'APPROVED' }), 404, 'NOT_FOUND');
       expectError(await admin.post(randomUUID(), { ...wait, to: 'APPROVED' }), 404, 'NOT_FOUND');
       await expert.apply();
@@ -771,7 +938,6 @@ describe('backend', () => {
       purpose: 'STUDY',
       question: 'Is this a fair price?',
     };
-    const query = (sql: string, values: unknown[] = []) => app.get(DataSource).query(sql, values);
     let count = 0;
 
     // Everyone here is new, so the tests don't disturb each other.

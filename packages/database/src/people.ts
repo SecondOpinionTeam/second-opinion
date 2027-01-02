@@ -77,7 +77,8 @@ export async function addTestPeople(
 // a real database.
 export const localDatabase = 'postgresql://postgres:postgres@host.docker.internal:54322/postgres';
 
-// Creates the account the normal way, by asking for a sign-in code.
+// Creates the account the normal way, by asking for a sign-in code. The backend sends it, so it must
+// be running.
 export async function createLocalAccount(email: string) {
   const file = join(import.meta.dirname, '../../../.env');
   const settings = existsSync(file) ? parseEnv(readFileSync(file, 'utf8')) : {};
@@ -91,6 +92,8 @@ export async function createLocalAccount(email: string) {
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) {
-    throw new Error(`Local Supabase refused ${email} (${response.status}). Check the key in .env.`);
+    throw new Error(
+      `Local Supabase refused ${email} (${response.status}). Start "pnpm dev" first, and check the key in .env.`,
+    );
   }
 }

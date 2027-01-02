@@ -3,15 +3,15 @@ import { z } from 'zod';
 // Written the same way every time, so one person can't look like two.
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
 
-// Asks whether a sign-in code may be sent to this email now.
-export const codeRequestSchema = z.strictObject({ email: emailSchema });
+// Asks how long until this email may have another sign-in code.
+export const codeWaitRequestSchema = z.strictObject({ email: emailSchema });
 
-export type CodeRequest = z.infer<typeof codeRequestSchema>;
+export type CodeWaitRequest = z.infer<typeof codeWaitRequestSchema>;
 
-// Yes, and how long to wait before asking for another one.
-export const codeAllowedSchema = z.strictObject({ waitSeconds: z.int().nonnegative() });
+// Zero means now.
+export const codeWaitSchema = z.strictObject({ waitSeconds: z.int().nonnegative() });
 
-export type CodeAllowed = z.infer<typeof codeAllowedSchema>;
+export type CodeWait = z.infer<typeof codeWaitSchema>;
 
 // One box for the whole name. Control characters are refused, because the database can't keep them.
 // Counts whole characters, as the database does. Three, so short names like Ali are welcome.

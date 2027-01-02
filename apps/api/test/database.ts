@@ -10,10 +10,18 @@ export function testDatabaseUrl(name: string) {
   return `${service}/${name}`;
 }
 
-// Runs one query, for a test that needs to change something the app can't.
+// How the app itself connects: with the account that can't change tables.
+export function appDatabaseUrl(name: string) {
+  return `postgresql://second_opinion_app:disposable-test-only@${host}/${name}`;
+}
+
+// For tests that prepare or check something the app can't.
+export function openTestDatabase(name: string) {
+  return new DataSource({ type: 'postgres', url: testDatabaseUrl(name) }).initialize();
+}
+
 export async function queryTestDatabase(name: string, sql: string) {
-  const database = new DataSource({ type: 'postgres', url: testDatabaseUrl(name) });
-  await database.initialize();
+  const database = await openTestDatabase(name);
   try {
     await database.query(sql);
   } finally {
@@ -25,15 +33,23 @@ export async function queryTestDatabase(name: string, sql: string) {
 export async function createTestDatabase(name: string) {
   await queryTestDatabase('migration_test', `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
   await queryTestDatabase('migration_test', `CREATE DATABASE ${name}`);
-  const cli = join(import.meta.dirname, '../../../packages/database/src/cli.ts');
-  execFileSync(process.execPath, [cli, 'up'], {
-    env: { ...process.env, MIGRATION_DATABASE_URL: testDatabaseUrl(name) },
-  });
   // Supabase brings this table. Here it has only what we read.
   await queryTestDatabase(
     name,
     'CREATE SCHEMA auth; CREATE TABLE auth.users (id uuid PRIMARY KEY, email text)',
   );
+  const cli = join(import.meta.dirname, '../../../packages/database/src/cli.ts');
+  const run = (command: string, database: string) =>
+    execFileSync(process.execPath, [cli, command], {
+      env: {
+        ...process.env,
+        MIGRATION_DATABASE_URL: testDatabaseUrl(database),
+        DATABASE_URL: appDatabaseUrl(name),
+      },
+    });
+  run('up', name);
+  // Through the shared database, where suites that run at the same time wait for each other.
+  run('login', 'migration_test');
 }
 
 // The browser tests run this file on its own: node database.ts <name>

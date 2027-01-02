@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { appModule } from './app.module.js';
-import { configure } from './configure.js';
+import { appOptions, configure } from './configure.js';
 import { Worker } from './jobs/worker.js';
 import { readSettings } from './settings.js';
 
@@ -14,6 +14,7 @@ async function bootstrap() {
 
   const settings = readSettings(process.env);
   const app = await NestFactory.create<NestExpressApplication>(appModule(settings), {
+    ...appOptions,
     abortOnError: false,
   });
   configure(app);

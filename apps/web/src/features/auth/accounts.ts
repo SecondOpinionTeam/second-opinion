@@ -1,6 +1,7 @@
 import { GoTrueClient, type Session } from '@supabase/auth-js';
 import { useEffect, useState } from 'react';
 import { BackendError, callBackend } from '../../lib/backend';
+import { forgetDraft } from '../ask/draft';
 import { forgetRole } from './role';
 
 let client: GoTrueClient | undefined;
@@ -18,8 +19,11 @@ export function accounts(): GoTrueClient {
     storageKey: 'second-opinion-sign-in',
     detectSessionInUrl: false,
   });
+  // Runs in every open tab, whichever one signed out.
   client.onAuthStateChange((event) => {
-    if (event === 'SIGNED_OUT') forgetRole();
+    if (event !== 'SIGNED_OUT') return;
+    forgetRole();
+    forgetDraft();
   });
   return client;
 }

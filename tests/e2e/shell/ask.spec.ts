@@ -150,6 +150,67 @@ test('signing out clears the question for the next person', async ({ page }) => 
   await expect(choice(page, 'Study')).not.toBeChecked();
 });
 
+test('signing out in one tab clears the question in the others', async ({ context, page }) => {
+  await signUp(page, 'Asma');
+  await fill(page, 'Private laptop');
+  const other = await context.newPage();
+  await other.goto('/account');
+  await button(other, 'Sign out').click();
+  await expect(homeLink(other, 'Sign in')).toBeVisible();
+  // Nothing is left on the open page, and nothing in what its tab remembers.
+  await expect(model(page)).toHaveValue('');
+  expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toContain('Private');
+
+  await other.goto('/sign-in');
+  await createAccount(other, 'Bilal');
+  await expect(homeLink(other, 'Account')).toBeVisible();
+  await page.reload();
+  await expect(form(page)).toBeVisible();
+  await expect(model(page)).toHaveValue('');
+  await page.goto('/');
+  await page.goBack();
+  await expect(model(page)).toHaveValue('');
+});
+
+test('never gives one person the draft of another', async ({ page }) => {
+  await signUp(page, 'Farhan');
+  await fill(page, 'Dell 5490');
+  // A tab that was asleep when someone else signed in still remembers the old draft.
+  await page.evaluate(() => {
+    const key = 'second-opinion-question';
+    const draft = JSON.parse(sessionStorage.getItem(key) ?? '{}');
+    draft.model = 'Private laptop';
+    draft.owner = crypto.randomUUID();
+    sessionStorage.setItem(key, JSON.stringify(draft));
+  });
+  await page.reload();
+  await expect(form(page)).toBeVisible();
+  await expect(model(page)).toHaveValue('');
+});
+
+test('starts a new search when the lost one is already over', async ({ page }) => {
+  await signUp(page, 'Cyra');
+  await fill(page, 'Only Cyra has this laptop');
+  // The request arrives, but the phone never hears about it until its two minutes are over.
+  await page.route(
+    '**/v1/consultations',
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await button(page, 'Find an expert').click();
+  await expect(page.getByText('Something went wrong.')).toBeVisible();
+  await queryTestDatabase(
+    database,
+    `UPDATE app.consultations SET created_at = created_at - interval '2 minutes',
+       connect_by = connect_by - interval '2 minutes' WHERE model = 'Only Cyra has this laptop'`,
+  );
+  await button(page, 'Find an expert').click();
+  await expect(sent(page)).toBeVisible();
+});
+
 for (const width of [320, 1360]) {
   test(`fits the screen at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 840 });

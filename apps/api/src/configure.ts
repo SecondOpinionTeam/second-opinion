@@ -2,6 +2,9 @@ import { StandardSchemaValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ErrorsFilter } from './common/errors.filter.js';
 
+// The signature on Supabase's messages covers the exact text they arrive with, so keep that too.
+export const appOptions = { rawBody: true };
+
 // Used by the real backend and by its tests, so both follow the same rules.
 export function configure(app: NestExpressApplication) {
   app.disable('x-powered-by');

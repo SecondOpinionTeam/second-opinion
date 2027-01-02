@@ -1,6 +1,6 @@
 'use client';
 
-import { codeAllowedSchema, emailSchema } from '@second-opinion/contracts/auth';
+import { codeWaitSchema, emailSchema } from '@second-opinion/contracts/auth';
 import { BackButton } from '@second-opinion/ui/back-button';
 import { Checkbox, ErrorText, Field } from '@second-opinion/ui/field';
 import { Header } from '@second-opinion/ui/header';
@@ -36,6 +36,21 @@ const buttons: Record<Step, string> = {
   code: 'Sign in',
   name: 'Finish',
 };
+
+// How long until this email may have another code. If we can't find out, it is at most a minute for
+// most people, and asking too early is harmless.
+async function readWait(email: string): Promise<number> {
+  try {
+    const wait = await callBackend('/v1/sign-in/codes/wait', codeWaitSchema, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    return wait.waitSeconds;
+  } catch {
+    return 60;
+  }
+}
 
 export function SignIn() {
   return <Steps key={useVisit()} />;
@@ -114,32 +129,33 @@ function Steps() {
   // Returns 0, or when to try again if this email has had too many codes.
   async function sendCode(from: Start): Promise<number> {
     const to = emailSchema.parse(email);
-    let waitSeconds: number;
-    try {
-      const allowed = await callBackend('/v1/sign-in/codes', codeAllowedSchema, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: to }),
-      });
-      waitSeconds = allowed.waitSeconds;
-    } catch (error) {
-      const refused = error instanceof BackendError && error.code === 'TOO_MANY_CODES';
-      if (refused && error.waitSeconds) return Date.now() + error.waitSeconds * 1000;
+    const { error } = await accounts().signInWithOtp({ email: to });
+    // The accounts service answers, but the email couldn't be sent, or our backend didn't reply to it.
+    const notSent = (error?.status ?? 0) >= 500 || error?.code?.startsWith('hook_');
+    if (notSent) throw new BackendError('EMAIL_NOT_SENT');
+    if (error && error.status !== 429) throw error;
+    // The backend counts the codes, also those that other tabs and devices asked for.
+    const waitSeconds = await readWait(to);
+    const nextAt = Date.now() + waitSeconds * 1000;
+    if (error) {
+      if (waitSeconds) return nextAt;
       throw error;
     }
-    const { error } = await accounts().signInWithOtp({ email: to });
-    if (error) throw error;
-    const now = { to, at: Date.now(), nextAt: Date.now() + waitSeconds * 1000 };
-    setSent(now);
-    rememberCodeStep({ start: from, name, agreed, sent: now });
+    keepSent(from, { to, at: Date.now(), nextAt });
     setCode('');
     return 0;
+  }
+
+  // Also remembered for when the page loads again.
+  function keepSent(from: Start, now: typeof sent) {
+    setSent(now);
+    rememberCodeStep({ start: from, name, agreed, sent: now });
   }
 
   async function sendAgain() {
     const tryAgainAt = await sendCode(start);
     // Another browser used up the codes, so the countdown starts again.
-    if (tryAgainAt) setSent((last) => ({ ...last, nextAt: tryAgainAt }));
+    if (tryAgainAt) keepSent(start, { ...sent, nextAt: tryAgainAt });
     else setResent(true);
     form.current?.querySelector('input')?.focus();
   }
@@ -155,7 +171,7 @@ function Steps() {
     const [profile] = await Promise.all([
       readProfile(),
       // Starts the limit on codes again. If this fails, it ends by itself within an hour.
-      callPrivate('/v1/sign-in/codes', codeAllowedSchema, { method: 'DELETE' }).catch(() => null),
+      callPrivate('/v1/sign-in/codes', codeWaitSchema, { method: 'DELETE' }).catch(() => null),
     ]);
     if (!profile.name) {
       if (start !== 'create') return go('name');

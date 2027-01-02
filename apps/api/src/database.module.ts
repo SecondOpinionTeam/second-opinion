@@ -1,12 +1,26 @@
 import { type DynamicModule, Global, Module, type OnApplicationShutdown } from '@nestjs/common';
-import { applicationSource, DataSource, type EntitySchema } from '@second-opinion/database';
+import {
+  appAccount,
+  applicationSource,
+  DataSource,
+  type EntitySchema,
+} from '@second-opinion/database';
 
 async function connect(url: string, entities: EntitySchema[]): Promise<DataSource> {
+  const database = applicationSource(url, entities);
+  let account: string;
   try {
-    return await applicationSource(url, entities).initialize();
+    await database.initialize();
+    [{ account }] = await database.query('SELECT current_user AS account');
   } catch (cause) {
     throw new Error('Could not connect to the database. Check it and DATABASE_URL.', { cause });
   }
+  // Any other account, such as the one for migrations, could do more than the app should.
+  if (account !== appAccount) {
+    await database.destroy();
+    throw new Error(`DATABASE_URL must use the account ${appAccount}, not ${account}.`);
+  }
+  return database;
 }
 
 // Features ask for DataSource in their constructor. This module never changes tables.

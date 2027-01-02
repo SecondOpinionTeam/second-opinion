@@ -4,7 +4,7 @@ import { BackButton } from '@second-opinion/ui/back-button';
 import { Choices, ErrorText, Field, TextArea } from '@second-opinion/ui/field';
 import { SubmitButton } from '@second-opinion/ui/submit-button';
 import { useRouter } from 'next/navigation';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { BackendError } from '../../lib/backend';
 import { accounts } from '../auth/accounts';
 import { myHome } from '../auth/role';
@@ -12,7 +12,7 @@ import { useForm } from '../auth/use-form';
 import { Offer } from '../pricing/offer';
 import { problemsIn, requestFrom } from './check-draft';
 import { type Draft, readDraft, saveDraft } from './draft';
-import { readOpenRequest, sendRequest } from './requests';
+import { isOpen, readOpenRequest, sendRequest } from './requests';
 
 const purposes: Record<ConsultationRequest['purpose'], string> = {
   STUDY: 'Study',
@@ -21,14 +21,30 @@ const purposes: Record<ConsultationRequest['purpose'], string> = {
   OTHER: 'Something else',
 };
 
-export function QuestionForm({ onSent }: { onSent: (request: Consultation) => void }) {
+export function QuestionForm({
+  personId,
+  onSent,
+}: {
+  personId: string | null;
+  onSent: (request: Consultation) => void;
+}) {
   const router = useRouter();
-  const [draft, setDraft] = useState(readDraft);
+  const [draft, setDraft] = useState(() => readDraft(personId));
+  const isShown = useRef(false);
   const { form, busy, errors, run, clear } = useForm<
     'model' | 'price' | 'purpose' | 'otherPurpose' | 'question' | 'form'
   >();
 
+  useEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
+
   function keep(next: Draft) {
+    // A slow reply must not bring the draft back after the person signed out.
+    if (!isShown.current) return;
     setDraft(next);
     saveDraft(next);
   }
@@ -44,12 +60,16 @@ export function QuestionForm({ onSent }: { onSent: (request: Consultation) => vo
     const { data } = await accounts().getSession();
     if (!data.session) return signIn();
 
-    // Kept until we know the result, so trying again can't make a second request.
-    const requestKey = draft.requestKey ?? crypto.randomUUID();
-    keep({ ...draft, requestKey });
+    const sendWith = (requestKey: string) => {
+      // Kept until we know the result, so trying again can't make a second request.
+      keep({ ...draft, requestKey });
+      return sendRequest(requestFrom(draft), requestKey);
+    };
     let request: Consultation | null;
     try {
-      request = await sendRequest(requestFrom(draft), requestKey);
+      request = await sendWith(draft.requestKey ?? crypto.randomUUID());
+      // The earlier try did arrive, but it is over by now. This one is a new search.
+      if (draft.requestKey && !isOpen(request)) request = await sendWith(crypto.randomUUID());
     } catch (error) {
       const code = error instanceof BackendError ? error.code : '';
       // The sign-in ended, or the person left before giving a name.
