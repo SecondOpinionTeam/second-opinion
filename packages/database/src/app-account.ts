@@ -1,7 +1,5 @@
 import type { DataSource } from 'typeorm';
-
-// Created by the RestrictAppAccount migration.
-export const appAccount = 'second_opinion_app';
+import { appAccount } from './data-source.ts';
 
 // Lets the app connect with the name and password in DATABASE_URL. Repeat it to change the password.
 export async function setAppLogin(database: DataSource, appUrl: string | undefined) {

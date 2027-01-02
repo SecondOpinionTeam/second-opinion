@@ -13,6 +13,8 @@ export { DataSource, type EntityManager, EntitySchema, In, LessThan };
 
 export const appSchema = 'app';
 export const historySchema = 'app_migrations';
+// The running app's own account, created by the RestrictAppAccount migration.
+export const appAccount = 'second_opinion_app';
 export type MigrationClass = new () => MigrationInterface;
 
 const shared = {

@@ -287,7 +287,7 @@ pnpm db:up
 pnpm db:login
 ```
 
-**Two accounts.** The app uses `DATABASE_URL`, with the account `second_opinion_app`. It can read and change rows, but not tables, the list of migrations or past decisions. The CLI uses `MIGRATION_DATABASE_URL`, which can change everything, so never give it to the app. A migration that adds a table must also `GRANT` the app what it needs, as in the `RestrictAppAccount` migration. Keep application tables in `app` and leave `app_migrations` to TypeORM.
+**Two accounts.** The app uses `DATABASE_URL`, with the account `second_opinion_app`. It can read and change rows, but not tables, the list of migrations or past decisions. The backend refuses to start with any other account. The CLI uses `MIGRATION_DATABASE_URL`, which can change everything, so never give it to the app. A migration that adds a table must also `GRANT` the app what it needs, as in the `RestrictAppAccount` migration. Keep application tables in `app` and leave `app_migrations` to TypeORM.
 
 **Before rolling back**, check the target and read the migration's `down` method. Reversing a schema change cannot recover deleted data.
 

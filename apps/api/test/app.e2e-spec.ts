@@ -17,8 +17,14 @@ import { appModule, requestsPerMinute } from '../src/app.module.js';
 import { OnlyFor } from '../src/auth/role.guard.js';
 import { Public } from '../src/auth/signed-in.guard.js';
 import { appOptions, configure } from '../src/configure.js';
+import { DatabaseModule } from '../src/database.module.js';
 import { codeMessage, hookSecret, startAccounts, testCode } from './accounts.js';
-import { appDatabaseUrl, createTestDatabase, openTestDatabase } from './database.js';
+import {
+  appDatabaseUrl,
+  createTestDatabase,
+  openTestDatabase,
+  testDatabaseUrl,
+} from './database.js';
 import { startMail } from './mail.js';
 
 // Stands in for a feature, so the shared rules can be tested before the first real one exists.
@@ -472,6 +478,16 @@ describe('backend', () => {
 
   // Everything else in this file also runs with this account, so it can do all the app needs.
   describe("the app's database account", () => {
+    it('is the only one the backend starts with', async () => {
+      const start = (url: string) =>
+        Test.createTestingModule({ imports: [DatabaseModule.register(url, [])] }).compile();
+      const refusal = 'DATABASE_URL must use the account second_opinion_app, not migration_test.';
+      await expect(start(testDatabaseUrl(database))).rejects.toThrow(refusal);
+      // The name in front looks right here, but the one at the end is used.
+      const hidden = `${appDatabaseUrl(database)}?user=migration_test&password=disposable-test-only`;
+      await expect(start(hidden)).rejects.toThrow(refusal);
+    });
+
     it('can not change tables, the list of migrations or the history of decisions', async () => {
       const asApp = app.get(DataSource);
       const [{ name, power }] = await asApp.query(`SELECT current_user AS name,
